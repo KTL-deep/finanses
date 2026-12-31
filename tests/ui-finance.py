@@ -65,6 +65,16 @@ CAPTURE=r'''<!doctype html><meta charset="utf-8"><style>html,body{margin:0;paddi
   if(goalsOnly&&grid){const sticky=d.querySelector('header');const top=sticky?sticky.getBoundingClientRect().bottom+24:120;w.scrollTo(0,grid.getBoundingClientRect().top+w.scrollY-top);await pause(300);}
   const rect=el=>{const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,width:r.width};};
   const data={width:w.innerWidth,height:w.innerHeight,dark:d.documentElement.classList.contains('dark'),funds:d.querySelectorAll('[data-testid^="fund-card-"]').length,goals:cards.length,goalRects:cards.map(rect),scrollY:w.scrollY,readOnly:w.__qa.written.length===0};
+  // Verify the actual rendered primary controls in both themes, not just tokens.
+  const rgb=color=>color.match(/[\d.]+/g).slice(0,3).map(Number);
+  const lum=color=>rgb(color).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+  const contrast=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+  const probe=d.createElement('span');probe.style.color='hsl(356 59% 35%)';d.body.appendChild(probe);
+  const burgundy=w.getComputedStyle(probe).color;probe.remove();
+  const solids=[...d.querySelectorAll('.bg-primary.text-primary-foreground')].filter(el=>el.getBoundingClientRect().width>0);
+  data.primaryControls=solids.length;
+  data.primaryFillExact=solids.every(el=>w.getComputedStyle(el).backgroundColor===burgundy);
+  data.primaryTextContrast=Math.min(...solids.map(el=>{const style=w.getComputedStyle(el);return contrast(style.color,style.backgroundColor);}));
   status.textContent=JSON.stringify(data);
  }catch(e){status.textContent=JSON.stringify({error:String(e)})}
 })();
@@ -114,6 +124,7 @@ def capture(chrome,server,temp,path:Path):
   assert match and match.group(1)!='pending',name
   status=json.loads(html.unescape(match.group(1)));print('[CAPTURE DOM]',name,json.dumps(status),flush=True)
   assert status['width']==w and status['height']==h and status['dark']==(theme=='dark') and status['funds']==4 and status['goals']==(12 if s=='many' else 2) and status['readOnly']
+  assert status['primaryControls']>0 and status['primaryFillExact'] and status['primaryTextContrast']>=4.5,status
   if name=='many-goals-desktop':assert all(0<=r['top']<r['bottom']<=h for r in status['goalRects']),status
   if name=='many-goals-mobile-crop':assert status['scrollY']>0 and any(0<=r['top']<r['bottom']<=h for r in status['goalRects'])
   raw=Path(temp)/(name+'.png');image=path/(name+'.png')
