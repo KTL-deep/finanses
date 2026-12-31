@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react"
+import React, { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react"
 import {
   ChevronLeft,
   ChevronRight,
@@ -86,11 +86,13 @@ export default function App() {
   const [swipeEnteredTab, setSwipeEnteredTab] = useState<string | null>(null)
   const swipeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const stageRef = useRef<HTMLDivElement>(null)
+  const pendingPanelFocus = useRef<string | null>(null)
   const panelOrder = ["overview", "groceries", "wants", "unplanned", "stats"]
   const showSwipe = (frame: SwipeFrame | null) => { swipeFrame.current = frame; setSwipe(frame) }
   const clearSwipeTimer = () => { if (swipeTimer.current !== null) clearTimeout(swipeTimer.current); swipeTimer.current = null }
-  const navigateTab = (tab: string) => {
+  const navigateTab = (tab: string, focusPanel = false) => {
     clearSwipeTimer(); swipeStart.current = null; showSwipe(null)
+    pendingPanelFocus.current = focusPanel && tab !== activeTab ? tab : null
     if (tab !== activeTab) { setSwipeEnteredTab(null); setActiveTab(tab) }
   }
   const finishSwipe = (frame: SwipeFrame, commit: boolean) => {
@@ -100,9 +102,12 @@ export default function App() {
     const done = () => {
       swipeTimer.current = null
       if (commit && frame.to) {
+        // The arriving panel is still inert until React commits. Queue focus
+        // for the layout effect, not a rAF that can run against the old DOM.
+        const focused = document.activeElement
+        pendingPanelFocus.current = restoreFocus && (old?.contains(focused) || focused === document.body) ? frame.to : null
         setSwipeEnteredTab(frame.to) // no second fade after horizontal arrival
         setActiveTab(frame.to)
-        if (restoreFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>('.finance-tab-panel[data-state="active"]')?.focus({ preventScroll: true }))
       }
       showSwipe(null)
     }
@@ -163,6 +168,14 @@ export default function App() {
     if (!commit && !previous) return
     finishSwipe(commit ? (previous ? { ...frame, offset: previous.offset } : frame) : previous!, commit)
   }
+  useLayoutEffect(() => {
+    if (pendingPanelFocus.current !== activeTab || swipe) return
+    const panel = stageRef.current?.querySelector<HTMLElement>('.finance-tab-panel[data-state="active"]')
+    if (panel && !panel.hidden && !panel.inert) {
+      pendingPanelFocus.current = null
+      panel.focus({ preventScroll: true })
+    }
+  }, [activeTab, swipe])
   useEffect(() => {
     setVisitedTabs(previous => previous.has(activeTab) ? previous : new Set([...previous, activeTab]))
   }, [activeTab])
@@ -492,13 +505,7 @@ export default function App() {
                     onOpenTBankModal={() => setTbankImportOpen(true)}
                     onOpenMemoModal={() => setMemoOpen(true)}
                     onOpenDepositGoalModal={(g) => setDepositGoal(g)}
-                    onNavigateTab={(tab) => {
-                      navigateTab(tab)
-                      requestAnimationFrame(() => {
-                        const panel = document.querySelector<HTMLElement>('.finance-tab-panel[data-state="active"]')
-                        panel?.focus({ preventScroll: true })
-                      })
-                    }}
+                    onNavigateTab={(tab) => navigateTab(tab, true)}
                   />
               </TabsContent>
             )}

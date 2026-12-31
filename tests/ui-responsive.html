@@ -86,7 +86,7 @@ async function swipes() {
     await tap(0);
     const before=panelOf(d);before.focus();
     await expectSwipe('left advances',main,280,300,100,310,1);
-    check('swipe: focus moves to new active panel',d.activeElement===panelOf(d));
+    check('swipe: focus moves to new active panel',d.activeElement===panelOf(d), `activeElement=${d.activeElement?.tagName} ${d.activeElement?.getAttribute('role')} / panel=${panelOf(d)?.id}`);
     await expectSwipe('right returns',main,90,300,270,300,0);
     check('swipe: returning preserves panel element',panelOf(d)===before);
     await expectSwipe('no wrap right',main,90,300,280,300,0);
@@ -148,7 +148,9 @@ async function fingerFollow() {
     await emit('touchend',160);
     if (!reduced) check('finger-follow: release settles toward adjacent panel horizontally',stage.dataset.swipe==='settling' && active()===0 && w.getComputedStyle(current()).transitionDuration==='0.18s' && current().style.transform.includes(`${-width}px`) && preview().style.transform.includes('translate3d(0px'));
     await pause(250);
-    check('finger-follow: adjacent selected after settlement, no double fade',active()===1 && !stage.dataset.swipe && !preview() && panelOf(d)!==original && w.getComputedStyle(panelOf(d)).animationName==='none' && d.activeElement===panelOf(d));
+    check('finger-follow: adjacent selected after settlement',active()===1 && !stage.dataset.swipe && !preview() && panelOf(d)!==original, `active=${active()}, stage=${stage.dataset.swipe}, preview=${Boolean(preview())}`);
+    check('finger-follow: no double fade after settlement',w.getComputedStyle(panelOf(d)).animationName==='none',w.getComputedStyle(panelOf(d)).animationName);
+    check('finger-follow: focus moves to arriving visible/non-inert panel',d.activeElement===panelOf(d) && !panelOf(d).inert && !panelOf(d).hidden, `activeElement=${d.activeElement?.tagName} / panel=${panelOf(d)?.id}`);
     const next=panelOf(d);
     await emit('touchstart',280); await emit('touchmove',235); await emit('touchend',235);
     if (!reduced) check('finger-follow: short release settles back to current panel',stage.dataset.swipe==='settling' && active()===1 && current().style.transform.includes('translate3d(0px'));
