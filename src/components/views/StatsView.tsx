@@ -35,6 +35,7 @@ import { getStats } from "@/lib/api"
 import type { MonthlyPlanState, MonthRecord } from "@/types/finance"
 import { AnimatedNumber } from "@/components/corr/animated-number"
 
+ChartJS.defaults.font.family = "Inter, sans-serif"
 ChartJS.register(
   CategoryScale,
   LinearScale,
@@ -476,7 +477,7 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
                         position: "top" as const,
                         labels: {
                           boxWidth: 12,
-                          font: { size: 11, family: "Plus Jakarta Sans" },
+                          font: { size: 11, family: "Inter" },
                         },
                       },
                     },
@@ -485,11 +486,11 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
                         beginAtZero: true,
                         ticks: {
                           callback: (val) => `${Number(val) / 1000}k ₽`,
-                          font: { size: 10, family: "JetBrains Mono" },
+                          font: { size: 10, family: "Inter" },
                         },
                       },
                       x: {
-                        ticks: { font: { size: 11, family: "Plus Jakarta Sans" } },
+                        ticks: { font: { size: 11, family: "Inter" } },
                       },
                     },
                   }}
@@ -594,7 +595,7 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
                     plugins: {
                       legend: {
                         position: "top" as const,
-                        labels: { boxWidth: 12, font: { size: 11, family: "Plus Jakarta Sans" } },
+                        labels: { boxWidth: 12, font: { size: 11, family: "Inter" } },
                       },
                     },
                     scales: {
@@ -602,11 +603,11 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
                         beginAtZero: true,
                         ticks: {
                           callback: (val) => `${Number(val) / 1000}k ₽`,
-                          font: { size: 10, family: "JetBrains Mono" },
+                          font: { size: 10, family: "Inter" },
                         },
                       },
                       x: {
-                        ticks: { font: { size: 11, family: "Plus Jakarta Sans" } },
+                        ticks: { font: { size: 11, family: "Inter" } },
                       },
                     },
                   }}

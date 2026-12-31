@@ -20,4 +20,4 @@ jobs:
       - run: python3 publish-verified.py
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_SHA: fab5d14960ce8209512031cf943d1c9d52b7dc9d
+          SOURCE_SHA: 03cf44d7e504ca95a4cc91657873773a62b490e5
