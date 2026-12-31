@@ -62,7 +62,9 @@ def verify_profile():
     tap(find(lambda n:label(n)==NAME[0],what="synthetic profile avatar"))
     text(NAME)
     text("@owner")
-install("old.apk");version("9.0.0");launch()
+install("old.apk");version("9.0.0")
+subprocess.run([sys.executable,"ci/android/launcher-icon-refresh.py",str(out),"before"],check=True)
+launch()
 text("Ваше имя")
 type_into(edit(),NAME)
 type_into(edit(True),PASSWORD)
@@ -87,4 +89,6 @@ with (out/"verification.txt").open("a",encoding="utf-8") as f:
     f.write("\nHosted Android API "+adb("shell","getprop","ro.build.version.sdk")+
             " x86_64: synthetic encrypted vault 9.0.0 created; same-signer install -r 9.0.1; old password opened dashboard and preserved synthetic profile name. PASS.\n")
 print("PASS: hosted Android same-signer replacement and old encrypted vault open.")
+subprocess.run([sys.executable,"ci/android/launcher-icon-refresh.py",str(out),"after"],check=True)
+
 

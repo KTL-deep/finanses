@@ -24,6 +24,11 @@ npm ci
 export CARGO_TARGET_DIR="$work/cargo-target"
 build_one () {
   python3 "$repo/ci/android/prepare-fixture.py" "$work/src" "$1"
+  if [[ "$1" == 9.0.0 ]]; then
+    python3 "$repo/ci/android/baseline-icon.py" apply "$work/src" "$work/icon-original"
+  else
+    python3 "$repo/ci/android/baseline-icon.py" restore "$work/src" "$work/icon-original"
+  fi
   # Tauri beforeBuildCommand performs a fresh npm run build.
   ./node_modules/.bin/tauri android build --target x86_64 --apk
   local built=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
@@ -48,4 +53,5 @@ new_cert=$("$bt/apksigner" verify --print-certs "$work/out/new.apk" | grep 'cert
 grep -q "versionName='9.0.0'" "$work/out/verification.txt"
 grep -q "versionName='9.0.1'" "$work/out/verification.txt"
 echo "Same disposable signer, two isolated QA versions verified."
+
 

@@ -78,8 +78,8 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<string>("overview")
   const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(["overview"]))
   const reduceMotion = useReducedMotion()
-  type SwipeFrame = { from: string; to: string | null; offset: number; width: number; direction: 1 | -1; settling: boolean }
-  type SwipeStart = { x: number; y: number; tab: string; width: number; axis: "pending" | "horizontal" }
+  type SwipeFrame = { from: string; to: string | null; offset: number; width: number; direction: 1 | -1; settling: boolean; restoreFocus: boolean }
+  type SwipeStart = { x: number; y: number; tab: string; width: number; axis: "pending" | "horizontal"; restoreFocus: boolean }
   const swipeStart = useRef<SwipeStart | null>(null)
   const swipeFrame = useRef<SwipeFrame | null>(null)
   const [swipe, setSwipe] = useState<SwipeFrame | null>(null)
@@ -98,14 +98,13 @@ export default function App() {
   const finishSwipe = (frame: SwipeFrame, commit: boolean) => {
     clearSwipeTimer()
     const old = document.querySelector('.finance-tab-panel[data-state="active"]')
-    const restoreFocus = !!old?.contains(document.activeElement)
     const done = () => {
       swipeTimer.current = null
       if (commit && frame.to) {
         // The arriving panel is still inert until React commits. Queue focus
         // for the layout effect, not a rAF that can run against the old DOM.
         const focused = document.activeElement
-        pendingPanelFocus.current = restoreFocus && (old?.contains(focused) || focused === document.body) ? frame.to : null
+        pendingPanelFocus.current = frame.restoreFocus && (old?.contains(focused) || focused === document.body || focused === document.documentElement) ? frame.to : null
         setSwipeEnteredTab(frame.to) // no second fade after horizontal arrival
         setActiveTab(frame.to)
       }
@@ -128,7 +127,8 @@ export default function App() {
     }
     const width = stageRef.current?.getBoundingClientRect().width ?? event.currentTarget.clientWidth
     if (width <= 0) return
-    swipeStart.current = { x: touch.clientX, y: touch.clientY, tab: activeTab, width, axis: "pending" }
+    const old = stageRef.current?.querySelector('.finance-tab-panel[data-state="active"]')
+    swipeStart.current = { x: touch.clientX, y: touch.clientY, tab: activeTab, width, axis: "pending", restoreFocus: !!old?.contains(document.activeElement) }
   }
   const cancelTouchSwipe = () => {
     swipeStart.current = null
@@ -139,7 +139,7 @@ export default function App() {
     const direction: 1 | -1 = dx < 0 ? 1 : -1
     const to = panelOrder[panelOrder.indexOf(start.tab) + direction] ?? null
     const offset = to ? Math.max(-start.width, Math.min(start.width, dx)) : Math.sign(dx) * Math.min(42, Math.abs(dx) * .22)
-    return { from: start.tab, to, offset, width: start.width, direction, settling: false }
+    return { from: start.tab, to, offset, width: start.width, direction, settling: false, restoreFocus: start.restoreFocus }
   }
   const onPanelTouchMove = (event: React.TouchEvent<HTMLElement>) => {
     const start = swipeStart.current
@@ -170,11 +170,28 @@ export default function App() {
   }
   useLayoutEffect(() => {
     if (pendingPanelFocus.current !== activeTab || swipe) return
-    const panel = stageRef.current?.querySelector<HTMLElement>('.finance-tab-panel[data-state="active"]')
-    if (panel && !panel.hidden && !panel.inert) {
-      pendingPanelFocus.current = null
-      panel.focus({ preventScroll: true })
+    // Chromium can defer clearing the old inert focus chain to a later frame.
+    // Retry *only* while focus is unowned or still inside a now-hidden panel;
+    // never take focus from a control the user selected during settlement.
+    let raf = 0, attempts = 0
+    const tryFocus = () => {
+      if (pendingPanelFocus.current !== activeTab) return
+      const panel = stageRef.current?.querySelector<HTMLElement>('.finance-tab-panel[data-state="active"]')
+      const focused = document.activeElement
+      if (panel && focused === panel) { pendingPanelFocus.current = null; return }
+      if (focused && focused !== document.body && focused !== document.documentElement && !focused.closest('.finance-tab-panel[hidden]')) {
+        pendingPanelFocus.current = null; return
+      }
+      if (panel && !panel.hidden && !panel.inert) {
+        panel.focus({ preventScroll: true })
+        if (document.activeElement === panel) { pendingPanelFocus.current = null; return }
+      }
+      if (++attempts < 6) raf = requestAnimationFrame(tryFocus)
+      else pendingPanelFocus.current = null
     }
+    // A synchronous attempt covers normal commits; retries cover delayed inert removal.
+    tryFocus()
+    return () => cancelAnimationFrame(raf)
   }, [activeTab, swipe])
   useEffect(() => {
     setVisitedTabs(previous => previous.has(activeTab) ? previous : new Set([...previous, activeTab]))
