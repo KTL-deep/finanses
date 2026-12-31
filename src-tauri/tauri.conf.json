@@ -1,0 +1,9 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Finanses",
+  "version": "2.0.0",
+  "identifier": "com.familyfinance.local",
+  "build": {"beforeDevCommand": "npm run dev:vite", "devUrl": "http://localhost:5173", "beforeBuildCommand": "npm run build", "frontendDist": "../dist"},
+  "app": {"windows": [{"title":"Finanses","width":1180,"height":800,"minWidth":360,"minHeight":520}], "security":{"csp":"default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; script-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"}},
+  "bundle":{"active":true,"targets":["nsis"],"icon":["icons/icon.ico","icons/icon.png"],"windows":{"nsis":{"installMode":"currentUser"}}}
+}

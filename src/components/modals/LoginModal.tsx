@@ -1,213 +1,27 @@
-import React, { useState, useEffect } from "react"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { useEffect,useState } from "react"
+import { Lock,FolderLock,KeyRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Lock, Server, CheckCircle2, AlertCircle, ChevronDown, ChevronUp } from "lucide-react"
-import { login, fetchUsersList, getApiBaseUrl, setApiBaseUrl, testServerConnection } from "@/lib/api"
-import { AnimatedButton } from "@/components/corr/animated-buttons"
+import { Card,CardContent,CardHeader,CardTitle } from "@/components/ui/card"
+import { profileStatus,setupProfile,unlockProfile,recoverProfile,restoreVault, type Role } from "@/lib/api"
 import type { User } from "@/types/finance"
-
-interface LoginModalProps {
-  open: boolean
-  onSuccess: (user: User) => void
-}
-
-export function LoginModal({ open, onSuccess }: LoginModalProps) {
-  const [users, setUsers] = useState<User[]>([])
-  const [selectedUsername, setSelectedUsername] = useState("timur")
-  const [password, setPassword] = useState("")
-  const [error, setError] = useState("")
-
-  // Server URL settings for mobile app / remote VPS
-  const [showServerConfig, setShowServerConfig] = useState(false)
-  const [serverUrlInput, setServerUrlInput] = useState(() => getApiBaseUrl())
-  const [serverTestStatus, setServerTestStatus] = useState<"idle" | "testing" | "ok" | "fail">("idle")
-  const [serverTestMessage, setServerTestMessage] = useState("")
-
-  function loadUsers() {
-    fetchUsersList().then((list) => {
-      if (list.length > 0) {
-        setUsers(list)
-        setSelectedUsername(list[0].username)
-      }
-    })
-  }
-
-  useEffect(() => {
-    loadUsers()
-  }, [])
-
-  async function handleTestServer() {
-    setServerTestStatus("testing")
-    setServerTestMessage("")
-    const res = await testServerConnection(serverUrlInput)
-    if (res.ok) {
-      setServerTestStatus("ok")
-      setServerTestMessage("Сервер доступен")
-      setApiBaseUrl(serverUrlInput)
-      loadUsers()
-    } else {
-      setServerTestStatus("fail")
-      setServerTestMessage(res.message || "Ошибка подключения")
-    }
-  }
-
-  async function handleLogin() {
-    setError("")
-    if (!password) {
-      setError("Введите пароль")
-      return
-    }
-    const res = await login(selectedUsername, password)
-    if (res.success && res.user) {
-      setPassword("")
-      onSuccess(res.user)
-    } else {
-      setError(res.error || "Неверный пароль")
-    }
-  }
-
-  return (
-    <Dialog open={open}>
-      <DialogContent className="sm:max-w-md [&>button]:hidden max-h-[95vh] overflow-y-auto">
-        <DialogHeader className="text-center sm:text-center">
-          <div className="mx-auto p-3 rounded-full bg-primary/10 text-primary w-fit mb-2">
-            <Lock className="size-6" />
-          </div>
-          <DialogTitle className="text-xl font-bold">
-            Финансовая Архитектура Семьи
-          </DialogTitle>
-          <DialogDescription className="text-xs">
-            Авторизация для Тимура и Леры
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4 py-2">
-          {/* User selector chips */}
-          <div className="space-y-1.5">
-            <Label className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">
-              Выберите пользователя
-            </Label>
-            <div className="grid grid-cols-2 gap-2">
-              {(users.length > 0
-                ? users
-                : [
-                    { id: 1, username: "timur", name: "Тимур" },
-                    { id: 2, username: "lera", name: "Лера" },
-                  ]
-              ).map((u) => (
-                <button
-                  key={u.username}
-                  type="button"
-                  onClick={() => setSelectedUsername(u.username)}
-                  className={`p-3 rounded-xl border flex items-center gap-2.5 text-sm font-medium transition-all ${
-                    selectedUsername === u.username
-                      ? "border-primary bg-primary/5 text-primary shadow-xs ring-1 ring-primary"
-                      : "border-border hover:bg-muted/50"
-                  }`}
-                >
-                  <div
-                    className={`size-7 rounded-full flex items-center justify-center text-xs font-bold ${
-                      selectedUsername === u.username
-                        ? "bg-primary text-white"
-                        : "bg-muted text-foreground"
-                    }`}
-                  >
-                    {u.name.slice(0, 1)}
-                  </div>
-                  <span>{u.name}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-xs">Пароль</Label>
-            <Input
-              type="password"
-              placeholder="Введите пароль"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleLogin()}
-              className="text-base"
-            />
-          </div>
-
-          {error && <div className="text-xs text-destructive font-medium">{error}</div>}
-
-          <AnimatedButton
-            label="Войти в систему"
-            loadingLabel="Авторизация..."
-            successLabel="Успешно!"
-            onAction={handleLogin}
-            className="w-full text-sm font-semibold h-10 mt-2"
-          />
-
-          {/* Server Config Collapsible for Mobile App */}
-          <div className="pt-2 border-t text-xs">
-            <button
-              type="button"
-              onClick={() => setShowServerConfig(!showServerConfig)}
-              className="w-full flex items-center justify-between text-muted-foreground hover:text-foreground py-1 text-[11px]"
-            >
-              <span className="flex items-center gap-1.5">
-                <Server className="size-3.5" />
-                Настройки сервера (для мобильного приложения)
-              </span>
-              {showServerConfig ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
-            </button>
-
-            {showServerConfig && (
-              <div className="mt-2 space-y-2 p-3 bg-muted/40 rounded-lg border border-border/60">
-                <Label className="text-[11px] text-muted-foreground">
-                  URL сервера (например http://192.168.1.50:3000 или https://fin.domain.com)
-                </Label>
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="Оставьте пустым для авто"
-                    value={serverUrlInput}
-                    onChange={(e) => setServerUrlInput(e.target.value)}
-                    className="h-8 text-xs font-mono"
-                  />
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={handleTestServer}
-                    disabled={serverTestStatus === "testing"}
-                    className="h-8 text-xs"
-                  >
-                    {serverTestStatus === "testing" ? "..." : "Проверить"}
-                  </Button>
-                </div>
-                {serverTestStatus === "ok" && (
-                  <div className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
-                    <CheckCircle2 className="size-3" />
-                    {serverTestMessage}
-                  </div>
-                )}
-                {serverTestStatus === "fail" && (
-                  <div className="flex items-center gap-1 text-[11px] text-destructive">
-                    <AlertCircle className="size-3" />
-                    {serverTestMessage}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="text-[11px] text-center text-muted-foreground">
-            По умолчанию: <code className="bg-muted px-1 rounded">timur</code> /{" "}
-            <code className="bg-muted px-1 rounded">lera</code>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
+export function LoginModal({open,onSuccess}:{open:boolean,onSuccess:(user:User)=>void}){
+ const [exists,setExists]=useState<boolean|null>(null),[name,setName]=useState(""),[role,setRole]=useState<Role>("owner"),[password,setPassword]=useState(""),[recovery,setRecovery]=useState(""),[mode,setMode]=useState<"normal"|"recover"|"restore">("normal"),[backup,setBackup]=useState<File|null>(null),[error,setError]=useState(""),[busy,setBusy]=useState(false),[created,setCreated]=useState<{user:User,recovery:string}|null>(null)
+ useEffect(()=>{if(open)profileStatus().then(r=>setExists(r.exists)).catch(e=>setError(String(e)))},[open])
+ if(!open)return null
+ async function submit(){setBusy(true);setError("");try{if(mode==="recover"){onSuccess(await recoverProfile(recovery,password))}else if(mode==="restore"){if(!backup)throw Error("Выберите резервную копию");onSuccess(await restoreVault(await backup.text(),password))}else if(exists){onSuccess(await unlockProfile(password))}else{setCreated(await setupProfile(name,role,password));setExists(true)}setPassword("");setRecovery("")}catch(e){setError(String(e))}finally{setBusy(false)}}
+ return <main className="min-h-[100dvh] flex items-center justify-center bg-background p-4"><Card className="w-full max-w-sm border-border/70 shadow-lg"><CardHeader className="text-center items-center"><div className="p-3 bg-primary/10 text-primary rounded-2xl"><Lock className="size-6"/></div><CardTitle>Finanses</CardTitle><p className="text-xs text-muted-foreground">Финансы хранятся на устройстве в зашифрованном виде</p></CardHeader><CardContent className="space-y-3">
+ {created?<><div className="text-sm font-semibold flex items-center gap-2"><KeyRound className="size-4"/> Ключ восстановления</div><p className="text-xs text-muted-foreground">Сохраните этот ключ отдельно от устройства. Он открывает локальное хранилище, если пароль потерян. Не отправляйте его другим людям.</p><div className="select-text break-all rounded-lg border p-3 font-mono text-xs">{created.recovery}</div><Button variant="secondary" className="w-full" onClick={()=>navigator.clipboard.writeText(created.recovery).catch(()=>{})}>Скопировать ключ</Button><Button className="w-full" onClick={()=>{const u=created.user;setCreated(null);onSuccess(u)}}>Ключ сохранён, продолжить</Button></>:<>
+ {exists===null?<p className="text-xs text-muted-foreground">Проверка хранилища…</p>:<>
+ {!exists&&mode==="normal"&&<><Label>Ваше имя</Label><Input autoComplete="off" value={name} onChange={e=>setName(e.target.value)}/><Label>Роль</Label><div className="grid grid-cols-2 gap-2"><Button variant={role==="owner"?"default":"outline"} onClick={()=>setRole("owner")}>Владелец</Button><Button variant={role==="partner"?"default":"outline"} onClick={()=>setRole("partner")}>Участник</Button></div><p className="text-[11px] text-muted-foreground">Владелец управляет планом, участник редактирует общие расходы. Для совместной работы позже подключите Nextcloud.</p></>}
+ {mode==="restore"&&<><Label>Зашифрованная резервная копия</Label><Input type="file" accept=".finsafe,application/json" onChange={e=>setBackup(e.target.files?.[0]??null)}/></>}
+ {mode==="recover"&&<><Label>Ключ восстановления</Label><Input type="password" autoComplete="off" value={recovery} onChange={e=>setRecovery(e.target.value)}/></>}
+ <Label>{!exists||mode==="recover"?"Пароль хранилища (не менее 12 символов)":"Пароль"}</Label><Input type="password" value={password} autoComplete={exists&&mode==="normal"?"current-password":"new-password"} onChange={e=>setPassword(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!busy)void submit()}}/>
+ {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}
+ <Button disabled={busy||!password} onClick={()=>void submit()} className="w-full">{busy?"Открываю…":mode==="recover"?"Восстановить доступ":mode==="restore"?"Восстановить копию":exists?"Открыть":"Создать хранилище"}</Button>
+ {mode!=="normal"?<Button variant="ghost" className="w-full text-xs" onClick={()=>{setMode("normal");setError("")}}>Назад</Button>:exists?<Button variant="ghost" className="w-full text-xs" onClick={()=>{setMode("recover");setError("")}}>Забыли пароль?</Button>:<Button variant="ghost" className="w-full text-xs" onClick={()=>setMode("restore")}><FolderLock className="size-3.5 mr-1"/> Восстановить резервную копию</Button>}
+ </>}
+ </>}
+ </CardContent></Card></main>
 }

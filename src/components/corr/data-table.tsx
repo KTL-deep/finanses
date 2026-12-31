@@ -1,3 +1,5 @@
+import { save } from "@tauri-apps/plugin-dialog"
+import { writeTextFile } from "@tauri-apps/plugin-fs"
 import {
   useEffect,
   useMemo,
@@ -352,7 +354,7 @@ export function DataTable<TData>({
     setSelectedRowIds({})
   }
 
-  function downloadCsv(fileName: string, rows: TData[]) {
+  async function downloadCsv(fileName: string, rows: TData[]) {
     const header = exportableColumns
       .map((column) =>
         csvEscape(String(column.exportHeader ?? column.header ?? column.id))
@@ -373,17 +375,11 @@ export function DataTable<TData>({
     })
 
     const csv = [header, ...lines].join("\n")
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement("a")
-    anchor.href = url
-    anchor.download = fileName
-    anchor.click()
-    URL.revokeObjectURL(url)
+    const path=await save({defaultPath:fileName,filters:[{name:"CSV",extensions:["csv"]}]});if(path)await writeTextFile(path,"\ufeff"+csv)
   }
 
   function exportCsv(fileName = exportFileName) {
-    downloadCsv(fileName, exportRows)
+    void downloadCsv(fileName, exportRows).catch(e=>window.alert(String(e)))
   }
 
   const context: DataTableToolbarContext<TData> = {

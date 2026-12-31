@@ -15,19 +15,13 @@ import { FileSpreadsheet, UploadCloud, Check } from "lucide-react"
 import { AnimatedButton } from "@/components/corr/animated-buttons"
 import type { GroceryItem, WantItem, UnplannedItem, MonthlyPlanState } from "@/types/finance"
 
-interface ParsedTransaction {
-  id: string
-  name: string
-  amount: number
-  date: string
-  category: "groceries" | "wants" | "unplanned"
-  selected: boolean
-}
+import { parseBank, type ParsedTransaction } from "@/lib/bank-import"
 
 interface TBankImportModalProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   state: MonthlyPlanState
+  author?: string
   onImport: (newState: MonthlyPlanState) => Promise<void>
 }
 
@@ -35,88 +29,17 @@ export function TBankImportModal({
   open,
   onOpenChange,
   state,
+  author,
   onImport,
 }: TBankImportModalProps) {
   const [csvText, setCsvText] = useState("")
   const [parsedItems, setParsedItems] = useState<ParsedTransaction[]>([])
   const [step, setStep] = useState<"input" | "preview">("input")
 
-  function parseCSV(text: string) {
-    const lines = text.split("\n").map((l) => l.trim()).filter(Boolean)
-    const results: ParsedTransaction[] = []
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]
-      // Skip typical CSV headers
-      if (line.toLowerCase().includes("дата операции") || line.toLowerCase().includes("сумма платежа")) continue
-
-      // Support semicolons, commas, or tab separators
-      const parts = line.split(/[;,]/).map((p) => p.replace(/^["']|["']$/g, "").trim())
-      if (parts.length < 3) continue
-
-      const dateStr = parts[0]
-      // Find amount column
-      let amount = 0
-      let name = ""
-      let rawCategory = ""
-
-      for (const part of parts) {
-        const clean = part.replace(/\s+/g, "").replace(",", ".")
-        const num = parseFloat(clean)
-        if (!isNaN(num) && Math.abs(num) > 0 && amount === 0) {
-          amount = Math.abs(num)
-        } else if (part.length > 2 && !name && isNaN(Number(part))) {
-          name = part
-        } else if (part.length > 2 && name && !rawCategory && isNaN(Number(part))) {
-          rawCategory = part
-        }
-      }
-
-      if (amount > 0) {
-        const lower = (name + " " + rawCategory).toLowerCase()
-        let cat: "groceries" | "wants" | "unplanned" = "unplanned"
-
-        if (
-          lower.includes("вкусвилл") ||
-          lower.includes("азбука") ||
-          lower.includes("магнит") ||
-          lower.includes("пятерочка") ||
-          lower.includes("самокат") ||
-          lower.includes("лента") ||
-          lower.includes("супермаркет") ||
-          lower.includes("продукты") ||
-          lower.includes("перекресток")
-        ) {
-          cat = "groceries"
-        } else if (
-          lower.includes("ресторан") ||
-          lower.includes("кафе") ||
-          lower.includes("одежда") ||
-          lower.includes("косметика") ||
-          lower.includes("развлечения") ||
-          lower.includes("кино") ||
-          lower.includes("wildberries") ||
-          lower.includes("ozon") ||
-          lower.includes("яндекс еда")
-        ) {
-          cat = "wants"
-        }
-
-        results.push({
-          id: `tbank-${i}-${Date.now()}`,
-          name: name || "Покупка Т-Банк",
-          amount,
-          date: dateStr || new Date().toLocaleDateString("ru-RU"),
-          category: cat,
-          selected: true,
-        })
-      }
-    }
-
-    setParsedItems(results)
-    if (results.length > 0) {
-      setStep("preview")
-    }
+  const [notice,setNotice]=useState("")
+  async function parseCSV(text: string) {
+    try{const r=await parseBank(text);const existing=new Set([...state.groceries,...state.wants,...state.unplanned].map(i=>String(i.id)));const fresh=r.items.filter(i=>!existing.has(i.id));setParsedItems(fresh);setNotice(`Пропущено строк: ${r.skipped}; уже импортировано: ${r.items.length-fresh.length}`);if(fresh.length)setStep("preview")}
+    catch(e){setNotice(String(e))}
   }
 
   function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -132,13 +55,14 @@ export function TBankImportModal({
   }
 
   async function handleConfirmImport() {
-    const selected = parsedItems.filter((i) => i.selected)
+    const existing=new Set([...state.groceries,...state.wants,...state.unplanned].map(i=>String(i.id)));
+    const selected = parsedItems.filter((i) => i.selected&&!existing.has(i.id))
 
     const newGroceries: GroceryItem[] = [
       ...selected
         .filter((i) => i.category === "groceries")
         .map((i) => ({
-          id: Date.now() + Math.random(),
+          id: i.id,
           name: i.name,
           amount: i.amount,
           date: i.date,
@@ -151,13 +75,13 @@ export function TBankImportModal({
       ...selected
         .filter((i) => i.category === "wants")
         .map((i) => ({
-          id: Date.now() + Math.random(),
+          id: i.id,
           name: i.name,
           amount: i.amount,
           date: i.date,
           done: true,
           category: "Импорт",
-          author: "timur",
+          author: author || "owner",
         })),
       ...(state.wants || []),
     ]
@@ -166,7 +90,7 @@ export function TBankImportModal({
       ...selected
         .filter((i) => i.category === "unplanned")
         .map((i) => ({
-          id: Date.now() + Math.random(),
+          id: i.id,
           name: i.name,
           amount: i.amount,
           date: i.date,
@@ -202,6 +126,7 @@ export function TBankImportModal({
           </DialogDescription>
         </DialogHeader>
 
+        {notice&&<p className="text-xs text-muted-foreground" role="status">{notice}</p>}
         {step === "input" ? (
           <div className="space-y-4 py-2">
             <div className="flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-xl bg-muted/20 hover:bg-muted/30 transition-colors cursor-pointer text-center relative">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react"
+import React, { useState, useEffect, useCallback, useRef } from "react"
 import {
   ChevronLeft,
   ChevronRight,
@@ -18,6 +18,7 @@ import {
 import { motion, AnimatePresence } from "motion/react"
 import { cn } from "@/lib/utils"
 
+import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -45,7 +46,7 @@ import { MemoModal } from "@/components/modals/MemoModal"
 import { LoginModal } from "@/components/modals/LoginModal"
 import { DepositGoalModal } from "@/components/modals/DepositGoalModal"
 
-import { checkAuth, getPlan, savePlan, logout, defaultState } from "@/lib/api"
+import { checkAuth, getPlan, savePlan, logout, defaultState, syncSettings,runSync,checkUpdate,installUpdate,type AvailableUpdate } from "@/lib/api"
 import { calculateFinance } from "@/lib/calculations"
 import type { MonthlyPlanState, User, GoalItem } from "@/types/finance"
 
@@ -61,6 +62,17 @@ export default function App() {
   // Financial plan state
   const [planState, setPlanState] = useState<MonthlyPlanState>(defaultState)
   const [syncStatus, setSyncStatus] = useState<"synced" | "saving" | "error">("synced")
+  const [cloudLabel,setCloudLabel]=useState("Локально")
+  const [loadedMonth,setLoadedMonth]=useState("")
+  const [loadError,setLoadError]=useState("")
+  const deferredReload=useRef(false)
+  const [update,setUpdate]=useState<AvailableUpdate|null>(null)
+  const [updateError,setUpdateError]=useState("")
+  const [updateBusy,setUpdateBusy]=useState(false)
+  const updateChecked=useRef(false), syncRunning=useRef(false), latestMonth=useRef(selectedMonth), saveCounter=useRef(0), sessionCounter=useRef(0), editTimer=useRef<ReturnType<typeof setTimeout>|null>(null)
+  latestMonth.current=selectedMonth
+  const alive=useRef(false)
+  alive.current=!!currentUser
 
   // Active tab
   const [activeTab, setActiveTab] = useState<string>("overview")
@@ -100,34 +112,36 @@ export default function App() {
         setCurrentUser(res.user)
       }
       setAuthChecked(true)
-    })
+    }).catch(()=>setAuthChecked(true))
   }, [])
 
-  // Load monthly plan
+  // Local storage is authoritative. Never replace a failed read by a template.
   const loadMonthData = useCallback(async (month: string) => {
-    setSyncStatus("saving")
-    const { state } = await getPlan(month)
-    setPlanState(state)
-    setSyncStatus("synced")
-  }, [])
-
-  useEffect(() => {
-    if (currentUser) {
-      loadMonthData(selectedMonth)
-    }
-  }, [currentUser, selectedMonth, loadMonthData])
-
-  // Save changes
+    const epoch=sessionCounter.current, revision=saveCounter.current
+    setSyncStatus("saving");setLoadError("")
+    try {const {state}=await getPlan(month);if(alive.current&&epoch===sessionCounter.current&&month===latestMonth.current&&revision===saveCounter.current){setPlanState(state);setLoadedMonth(month);setSyncStatus("synced")}}
+    catch(e){setSyncStatus("error");setLoadError(String(e));setCloudLabel("Ошибка чтения")}
+  },[])
+  useEffect(()=>{if(currentUser)void loadMonthData(selectedMonth)},[currentUser,selectedMonth,loadMonthData])
+  const performSync=useCallback(async()=>{
+    if(!alive.current||syncRunning.current)return
+    syncRunning.current=true;const epoch=sessionCounter.current
+    try{const settings=await syncSettings();if(!settings.config){setCloudLabel("Локально");return}if(!settings.config.automatic){setCloudLabel(settings.pending?`Ожидает: ${settings.pending}`:"Локально");return}
+      setCloudLabel("Синхронизация…");const r=await runSync();if(!alive.current||epoch!==sessionCounter.current)return;setCloudLabel(r.conflicts?`Конфликты: ${r.conflicts}`:r.pending?`Ожидает: ${r.pending}`:"Синхронизировано");if(r.received>0){if(document.querySelector('[role="dialog"][data-state="open"]')||document.activeElement?.matches("input,textarea,[contenteditable=true]")){deferredReload.current=true;setCloudLabel("Новые данные · после редактирования")}else void loadMonthData(latestMonth.current)}
+    }catch{if(alive.current&&epoch===sessionCounter.current)setCloudLabel("Офлайн · изменения сохранены")}
+    finally{syncRunning.current=false}
+  },[loadMonthData])
+  useEffect(()=>{if(!currentUser)return; const timer=setTimeout(()=>void performSync(),700);const resume=()=>{if(document.visibilityState==="visible")void performSync()};window.addEventListener("online",resume);document.addEventListener("visibilitychange",resume);return()=>{clearTimeout(timer);window.removeEventListener("online",resume);document.removeEventListener("visibilitychange",resume);if(editTimer.current)clearTimeout(editTimer.current)}},[currentUser,performSync])
+  useEffect(()=>{if(!currentUser)return;const t=setInterval(()=>{if(deferredReload.current&&!document.querySelector('[role="dialog"][data-state="open"]')&&!document.activeElement?.matches("input,textarea,[contenteditable=true]")){deferredReload.current=false;void loadMonthData(latestMonth.current)}},700);return()=>clearInterval(t)},[currentUser,loadMonthData])
+  useEffect(()=>{if(!currentUser||updateChecked.current)return;const timer=setTimeout(()=>{if(updateChecked.current)return;updateChecked.current=true;checkUpdate().then(setUpdate).catch(()=>{})},5000);return()=>clearTimeout(timer)},[currentUser])
   async function handleStateUpdate(newState: MonthlyPlanState) {
-    setPlanState(newState)
-    setSyncStatus("saving")
-    const res = await savePlan(selectedMonth, newState)
-    if (res.success) {
-      setSyncStatus("synced")
-    } else {
-      setSyncStatus("error")
-    }
+    const month=selectedMonth,revision=++saveCounter.current,epoch=sessionCounter.current;setPlanState(newState);setSyncStatus("saving")
+    const res=await savePlan(month,newState);if(!alive.current||epoch!==sessionCounter.current)return
+    if(res.success){if(revision===saveCounter.current&&month===latestMonth.current){if(res.state)setPlanState(res.state);setSyncStatus("synced")}if(res.conflicts)setCloudLabel(`Конфликты: ${res.conflicts}`);else setCloudLabel("Сохранено локально");if(editTimer.current)clearTimeout(editTimer.current);editTimer.current=setTimeout(()=>void performSync(),900)}
+    else{setSyncStatus("error");setCloudLabel("Не удалось сохранить · повторите изменение")}
   }
+  function locked(){sessionCounter.current++;alive.current=false;setCurrentUser(null);setPlanState(defaultState);setLoadedMonth("");setCloudLabel("Локально");setProfileOpen(false);setEditPlanOpen(false);setTbankImportOpen(false);setStatsOpen(false);setMemoOpen(false);setDepositGoal(null)}
+  function refresh(){void loadMonthData(latestMonth.current);void performSync()}
 
   // Handle Quick Goal Deposit
   async function handleDepositGoal(goalId: string | number, amount: number) {
@@ -177,6 +191,8 @@ export default function App() {
     )
   }
 
+  if(!currentUser)return <LoginModal open onSuccess={setCurrentUser}/>
+  if(loadedMonth!==selectedMonth)return <main className="min-h-[100dvh] flex flex-col gap-3 justify-center items-center p-4 text-sm bg-background">{loadError?<><p role="alert" className="text-destructive">{loadError}</p><Button onClick={()=>void loadMonthData(selectedMonth)}>Повторить</Button><Button variant="outline" onClick={async()=>{await logout();locked()}}>Закрыть хранилище</Button></>:<p className="text-muted-foreground">Загрузка месяца…</p>}</main>
   return (
     <div className="min-h-[100dvh] bg-background text-foreground flex flex-col font-sans selection:bg-primary/10">
       {/* Top Header Navigation */}
@@ -193,7 +209,7 @@ export default function App() {
                 <span className="hidden xl:inline-block size-1.5 rounded-full bg-emerald-500" />
               </span>
               <span className="text-[10px] text-muted-foreground hidden sm:inline leading-none font-medium">
-                Тимур & Лера
+                Finanses
               </span>
             </div>
 
@@ -210,7 +226,7 @@ export default function App() {
                 )}
               />
               <span className="text-[10.5px] font-medium">
-                {syncStatus === "synced" ? "Синхронизировано" : syncStatus === "saving" ? "Сохранение..." : "Ошибка связи"}
+                {syncStatus === "synced" ? cloudLabel : syncStatus === "saving" ? "Сохранение..." : "Ошибка сохранения"}
               </span>
             </div>
           </div>
@@ -276,9 +292,9 @@ export default function App() {
                   <DropdownMenuSeparator className="my-1" />
                   <DropdownMenuItem onClick={() => setProfileOpen(true)} className="rounded-lg cursor-pointer">
                     <KeyRound className="mr-2 h-4 w-4 text-muted-foreground" />
-                    <span>Сменить пароль</span>
+                    <span>Профиль и синхронизация</span>
                   </DropdownMenuItem>
-                  {currentUser.username.toLowerCase() === "timur" && (
+                  {currentUser.username.toLowerCase() === "owner" && (
                     <DropdownMenuItem onClick={() => setEditPlanOpen(true)} className="rounded-lg cursor-pointer">
                       <Settings className="mr-2 h-4 w-4 text-muted-foreground" />
                       <span>Настройки плана</span>
@@ -288,12 +304,12 @@ export default function App() {
                   <DropdownMenuItem
                     onClick={async () => {
                       await logout()
-                      setCurrentUser(null)
+                      locked()
                     }}
                     className="text-destructive focus:text-destructive rounded-lg cursor-pointer"
                   >
                     <LogOut className="mr-2 h-4 w-4" />
-                    <span>Выйти</span>
+                    <span>Заблокировать</span>
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -490,7 +506,7 @@ export default function App() {
       {/* Footer */}
       <footer className="hidden md:block border-t border-border/60 py-6 md:px-8 max-w-7xl mx-auto w-full text-xs text-muted-foreground">
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-4">
-          <p className="font-medium">Тимур & Лера · Семейная Финансовая Архитектура</p>
+          <p className="font-medium">Finanses · Семейная Финансовая Архитектура</p>
           <p className="text-[11px] font-mono">Двухфазный денежный поток · SQLite Data Engine</p>
         </div>
       </footer>
@@ -508,6 +524,7 @@ export default function App() {
         onOpenChange={setTbankImportOpen}
         state={planState}
         onImport={handleStateUpdate}
+        author={currentUser.username}
       />
 
       <StatsModal open={statsOpen} onOpenChange={setStatsOpen} />
@@ -516,7 +533,8 @@ export default function App() {
         open={profileOpen}
         onOpenChange={setProfileOpen}
         user={currentUser}
-        onLogout={() => setCurrentUser(null)}
+        onLogout={locked}
+        onDataChanged={refresh}
       />
 
       <MemoModal
@@ -534,14 +552,8 @@ export default function App() {
         onDeposit={handleDepositGoal}
       />
 
-      {/* Login Modal */}
-      <LoginModal
-        open={!currentUser}
-        onSuccess={(user) => {
-          setCurrentUser(user)
-          loadMonthData(selectedMonth)
-        }}
-      />
+      <Dialog open={!!update} onOpenChange={v=>{if(!v&&!updateBusy)setUpdate(null)}}><DialogContent className="sm:max-w-sm"><DialogHeader><DialogTitle>Доступно обновление</DialogTitle><DialogDescription>Finanses {update?.version}</DialogDescription></DialogHeader><p className="text-sm text-muted-foreground whitespace-pre-wrap max-h-[35vh] overflow-y-auto">{update?.notes || "Новая версия приложения"}</p>{updateError&&<p className="text-xs text-destructive">{updateError}</p>}<DialogFooter className="grid grid-cols-2 gap-2"><Button variant="outline" disabled={updateBusy} onClick={()=>setUpdate(null)}>Позже</Button><Button disabled={updateBusy} onClick={async()=>{if(!update)return;setUpdateBusy(true);setUpdateError("");try{await installUpdate(update.token);setUpdate(null)}catch(e){setUpdateError(String(e))}finally{setUpdateBusy(false)}}}>{updateBusy?"Загрузка…":"Обновить"}</Button></DialogFooter></DialogContent></Dialog>
     </div>
   )
 }
+

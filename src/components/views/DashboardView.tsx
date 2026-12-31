@@ -65,7 +65,7 @@ export function DashboardView({
   onNavigateTab,
 }: DashboardViewProps) {
   const [showSecretGoals, setShowSecretGoals] = useState(false)
-  const isAdmin = currentUser?.username?.toLowerCase() === "timur"
+  const isAdmin = currentUser?.username?.toLowerCase() === "owner"
 
   const calc = calculateFinance(state)
 
@@ -351,11 +351,11 @@ export function DashboardView({
             {/* Income breakdown */}
             <div className="space-y-1.5 text-xs bg-muted/30 p-3 rounded-xl border border-border/40">
               <div className="flex justify-between py-1 border-b border-border/40">
-                <span className="text-muted-foreground">Тимур (аванс):</span>
+                <span className="text-muted-foreground">Владелец (аванс):</span>
                 <span className="font-semibold font-mono">{formatMoney(state.incomes?.tAdv || 0)}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-border/40">
-                <span className="text-muted-foreground">Лера (аванс):</span>
+                <span className="text-muted-foreground">Участник (аванс):</span>
                 <span className="font-semibold font-mono">{formatMoney(state.incomes?.lAdv || 0)}</span>
               </div>
               {(state.incomes?.extraAdv || 0) > 0 && (
@@ -452,11 +452,11 @@ export function DashboardView({
             {/* Income breakdown */}
             <div className="space-y-1.5 text-xs bg-muted/30 p-3 rounded-xl border border-border/40">
               <div className="flex justify-between py-1 border-b border-border/40">
-                <span className="text-muted-foreground">Тимур (зарплата):</span>
+                <span className="text-muted-foreground">Владелец (зарплата):</span>
                 <span className="font-semibold font-mono">{formatMoney(state.incomes?.tSal || 0)}</span>
               </div>
               <div className="flex justify-between py-1 border-b border-border/40">
-                <span className="text-muted-foreground">Лера (зарплата):</span>
+                <span className="text-muted-foreground">Участник (зарплата):</span>
                 <span className="font-semibold font-mono">{formatMoney(state.incomes?.lSal || 0)}</span>
               </div>
               {(state.incomes?.extraSal || 0) > 0 && (

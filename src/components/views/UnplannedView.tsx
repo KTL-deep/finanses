@@ -66,7 +66,7 @@ export function UnplannedView({ state, onUpdateState }: UnplannedViewProps) {
     if (!newItemName.trim() || !newItemAmount) return
 
     const newItem: UnplannedItem = {
-      id: Date.now(),
+      id: crypto.randomUUID(),
       name: newItemName.trim(),
       amount: parseFloat(newItemAmount) || 0,
       reason: newItemReason.trim() || "Срочный расход",

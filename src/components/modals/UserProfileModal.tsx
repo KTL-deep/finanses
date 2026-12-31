@@ -1,190 +1,32 @@
-import React, { useState } from "react"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog"
+import {useEffect,useState} from "react"
+import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { User, KeyRound, LogOut, ShieldCheck, Server, CheckCircle2, AlertCircle } from "lucide-react"
-import { changePassword, logout, getApiBaseUrl, setApiBaseUrl, testServerConnection } from "@/lib/api"
-import { AnimatedButton } from "@/components/corr/animated-buttons"
-import type { User as UserType } from "@/types/finance"
-
-interface UserProfileModalProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  user: UserType | null
-  onLogout: () => void
-}
-
-export function UserProfileModal({
-  open,
-  onOpenChange,
-  user,
-  onLogout,
-}: UserProfileModalProps) {
-  const [currentPass, setCurrentPass] = useState("")
-  const [newPass, setNewPass] = useState("")
-  const [error, setError] = useState("")
-  const [message, setMessage] = useState("")
-
-  // Server URL
-  const [serverUrl, setServerUrl] = useState(() => getApiBaseUrl())
-  const [serverStatus, setServerStatus] = useState<"idle" | "testing" | "ok" | "fail">("idle")
-  const [serverMsg, setServerMsg] = useState("")
-
-  async function handleTestServer() {
-    setServerStatus("testing")
-    setServerMsg("")
-    const res = await testServerConnection(serverUrl)
-    if (res.ok) {
-      setServerStatus("ok")
-      setServerMsg("Сервер доступен")
-      setApiBaseUrl(serverUrl)
-    } else {
-      setServerStatus("fail")
-      setServerMsg(res.message || "Ошибка подключения")
-    }
-  }
-
-  async function handleChangePassword() {
-    setError("")
-    setMessage("")
-    if (!currentPass || !newPass) {
-      setError("Заполните оба поля пароля")
-      return
-    }
-    const res = await changePassword(currentPass, newPass)
-    if (res.success) {
-      setMessage("Пароль успешно обновлен!")
-      setCurrentPass("")
-      setNewPass("")
-    } else {
-      setError(res.error || "Не удалось изменить пароль")
-    }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-lg">
-            <User className="size-5 text-primary" />
-            Профиль пользователя
-          </DialogTitle>
-          <DialogDescription>
-            Вы вошли как <span className="font-semibold text-foreground">{user?.name || user?.username}</span>
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-4 py-2">
-          {/* Security details */}
-          <div className="p-3 rounded-lg border bg-muted/20 flex items-center gap-3">
-            <div className="p-2 rounded-md bg-emerald-500/10 text-emerald-600">
-              <ShieldCheck className="size-4" />
-            </div>
-            <div className="text-xs">
-              <div className="font-semibold">Безопасная сессия</div>
-              <div className="text-muted-foreground">Шифрование паролей PBKDF2-SHA512 + Salt</div>
-            </div>
-          </div>
-
-          {/* Server URL for Mobile App */}
-          <div className="space-y-2 p-3 rounded-xl border bg-card text-xs">
-            <div className="font-semibold uppercase text-muted-foreground flex items-center gap-1.5 text-[11px]">
-              <Server className="size-3.5" /> Подключение к серверу
-            </div>
-            <div className="flex gap-2">
-              <Input
-                placeholder="Авто (по умолчанию)"
-                value={serverUrl}
-                onChange={(e) => setServerUrl(e.target.value)}
-                className="h-8 text-xs font-mono"
-              />
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={handleTestServer}
-                disabled={serverStatus === "testing"}
-                className="h-8 text-xs shrink-0"
-              >
-                {serverStatus === "testing" ? "..." : "Проверить"}
-              </Button>
-            </div>
-            {serverStatus === "ok" && (
-              <div className="flex items-center gap-1 text-[11px] text-emerald-600 dark:text-emerald-400">
-                <CheckCircle2 className="size-3" />
-                {serverMsg}
-              </div>
-            )}
-            {serverStatus === "fail" && (
-              <div className="flex items-center gap-1 text-[11px] text-destructive">
-                <AlertCircle className="size-3" />
-                {serverMsg}
-              </div>
-            )}
-          </div>
-
-          {/* Change password form */}
-          <div className="space-y-3 p-4 rounded-xl border bg-card">
-            <div className="text-xs font-semibold uppercase text-muted-foreground flex items-center gap-1.5">
-              <KeyRound className="size-3.5" /> Смена пароля
-            </div>
-            {error && <div className="text-xs text-destructive font-medium">{error}</div>}
-            {message && <div className="text-xs text-emerald-600 font-medium">{message}</div>}
-
-            <div className="space-y-1">
-              <Label className="text-xs">Текущий пароль</Label>
-              <Input
-                type="password"
-                value={currentPass}
-                onChange={(e) => setCurrentPass(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Новый пароль</Label>
-              <Input
-                type="password"
-                value={newPass}
-                onChange={(e) => setNewPass(e.target.value)}
-              />
-            </div>
-
-            <AnimatedButton
-              label="Обновить пароль"
-              loadingLabel="Сохранение..."
-              successLabel="Обновлено!"
-              onAction={handleChangePassword}
-              className="w-full text-xs"
-            />
-          </div>
-        </div>
-
-        <DialogFooter className="flex justify-between items-center sm:justify-between">
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={async () => {
-              await logout()
-              onLogout()
-              onOpenChange(false)
-            }}
-            className="text-xs gap-1.5"
-          >
-            <LogOut className="size-3.5" />
-            Выйти из аккаунта
-          </Button>
-
-          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-            Закрыть
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
+import { RefreshCw,ShieldCheck,Cloud,Download,Upload,Lock } from "lucide-react"
+import { syncSettings,configureSync,runSync,generateKey,getConflicts,resolveConflict,importLegacy,backupVault,changePassword,logout,type SyncConfig,type SyncState,type Conflict } from "@/lib/api"
+import { save } from "@tauri-apps/plugin-dialog"
+import { writeTextFile } from "@tauri-apps/plugin-fs"
+import type {User} from "@/types/finance"
+const initial:SyncConfig={base:"",username:"",password:"",shared:"Finanses-shared",plan:"Finanses-plan",private:"Finanses-private",family_key:"",private_key:"",automatic:true}
+export function UserProfileModal({open,onOpenChange,user,onLogout,onDataChanged}:{open:boolean,onOpenChange:(v:boolean)=>void,user:User|null,onLogout:()=>void,onDataChanged?:()=>void}){
+ const [cfg,setCfg]=useState(initial),[status,setStatus]=useState<SyncState|null>(null),[conflicts,setConflicts]=useState<Conflict[]>([]),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState(""),[old,setOld]=useState(""),[pass,setPass]=useState(""),[showAdvanced,setAdvanced]=useState(false)
+ function update(){return Promise.all([syncSettings(),getConflicts()]).then(([s,c])=>{setStatus(s);setConflicts(c);return s})}
+ useEffect(()=>{if(open&&user){setMessage("");setError("");update().then(s=>{setCfg({...initial,...s.config,password:"",family_key:"",private_key:""})}).catch(e=>setError(String(e))) }else{setCfg(initial);setOld("");setPass("");setMessage("");setError("")}},[open,user?.id])
+ async function action(work:()=>Promise<void>){setBusy(true);setError("");setMessage("");try{await work();await update()}catch(e){setError(String(e))}finally{setBusy(false)}}
+ const field=(k:keyof SyncConfig,label:string,secret=false,placeholder="")=><div key={k} className="space-y-1"><Label className="text-xs">{label}</Label><Input type={secret?"password":"text"} placeholder={placeholder} value={String(cfg[k])} autoComplete="off" onChange={e=>setCfg(c=>({...c,[k]:e.target.value}))}/></div>
+ return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="sm:max-w-lg max-h-[92dvh] overflow-y-auto"><DialogHeader><DialogTitle>Профиль и синхронизация</DialogTitle><DialogDescription>{user?.name} · {status?.role==="owner"?"Владелец":"Участник"}</DialogDescription></DialogHeader><div className="space-y-4">
+ <div className="flex items-center gap-2 text-xs p-2 rounded-lg bg-muted/30"><ShieldCheck className="size-4 text-primary shrink-0"/><span>Локальные данные зашифрованы. Без сети все функции работают.</span></div>
+ {error&&<p role="alert" className="text-xs text-destructive">{error}</p>}{message&&<p role="status" className="text-xs text-primary">{message}</p>}
+ <section className="p-3 border rounded-xl space-y-3"><div className="flex items-center gap-2 font-semibold text-sm"><Cloud className="size-4 text-primary"/> Nextcloud</div><p className="text-xs text-muted-foreground">По отдельному аккаунту каждого участника. Общую папку владелец делится с правами чтения и создания, папку плана — только чтения. Личную папку не делитесь ни с кем.</p>
+ {field("base","Адрес Nextcloud",false,"https://cloud.example.ru")} {field("username","Имя пользователя")} {field("password","Пароль приложения",true,status?.config?"Сохранён; пустое поле — без изменений":"Создайте пароль приложения в Nextcloud")}
+ <Button variant="ghost" className="w-full text-xs" onClick={()=>setAdvanced(!showAdvanced)}>{showAdvanced?"Скрыть папки и ключи":"Папки и ключи шифрования"}</Button>
+ {(showAdvanced||!status?.config)&&<><div className="grid gap-2">{field("shared","Общие расходы")}{field("plan","План владельца")}{field("private","Личное хранилище")}</div><p className="text-xs text-muted-foreground">Семейный ключ одинаковый для обоих участников. Личный ключ — отдельный и никому не передаётся; сохраните их для подключения новых устройств.</p>{field("family_key","Семейный ключ",true,status?.config?"Сохранён":"Вставьте общий ключ либо создайте")}<Button size="sm" variant="outline" disabled={!!status?.config} onClick={()=>void action(async()=>{const key=await generateKey();setCfg(c=>({...c,family_key:key}));setMessage("Семейный ключ создан. Сохраните его отдельно.")})}>Создать семейный ключ</Button>{field("private_key","Личный ключ",true,status?.config?"Сохранён":"Вставьте личный ключ либо создайте")}<Button size="sm" variant="outline" disabled={!!status?.config} onClick={()=>void action(async()=>{const key=await generateKey();setCfg(c=>({...c,private_key:key}));setMessage("Личный ключ создан. Сохраните его отдельно.")})}>Создать личный ключ</Button>{(cfg.family_key||cfg.private_key)&&!status?.config&&<div className="rounded border p-2 text-[10px] break-all select-text">{cfg.family_key&&<p>Семейный: {cfg.family_key}</p>}{cfg.private_key&&<p>Личный: {cfg.private_key}</p>}</div>}</>}
+ <div className="flex justify-between items-center"><Label className="text-xs">Автоматическая синхронизация</Label><input type="checkbox" aria-label="Автоматическая синхронизация" checked={cfg.automatic} onChange={e=>setCfg(c=>({...c,automatic:e.target.checked}))} className="accent-primary size-4"/></div>
+ <div className="grid grid-cols-2 gap-2"><Button variant="secondary" disabled={busy} onClick={()=>void action(async()=>{await configureSync(cfg);setCfg(c=>({...c,password:"",family_key:"",private_key:""}));setMessage("Настройки сохранены");onDataChanged?.()})}>Сохранить</Button><Button disabled={busy||!status?.config} onClick={()=>void action(async()=>{const r=await runSync();setMessage(`Получено ${r.received}, отправлено ${r.uploaded}; конфликтов ${r.conflicts}`);onDataChanged?.()})}><RefreshCw className="size-4 mr-1"/>Синхронизировать</Button></div>
+ <div className="text-xs text-muted-foreground">Не отправлено: {status?.pending??0} · Конфликты: {status?.conflicts??0}{status?.lastSync&&<p>Последняя синхронизация: {new Date(status.lastSync*1000).toLocaleString("ru-RU")}</p>}</div></section>
+ {conflicts.length>0&&<section className="space-y-2 border rounded-xl p-3"><h3 className="font-semibold text-sm">Разрешение конфликтов</h3><p className="text-xs text-muted-foreground">Операции не удалены. Выберите значение для каждой спорной записи.</p>{conflicts.map(c=><div key={c.id} className="space-y-2 p-2 border rounded-lg"><p className="text-xs font-medium">{c.address.month} · {c.address.section}</p><p className="text-xs break-all">Текущее: {c.current===null?"Удалено":JSON.stringify(c.current)}</p><p className="text-xs break-all">Входящее: {c.incoming===null?"Удалено":JSON.stringify(c.incoming)}</p><div className="grid grid-cols-2 gap-1"><Button variant="outline" size="sm" disabled={busy} onClick={()=>void action(async()=>{await resolveConflict(c.id,false);onDataChanged?.()})}>Оставить</Button><Button size="sm" disabled={busy} onClick={()=>void action(async()=>{await resolveConflict(c.id,true);onDataChanged?.()})}>Принять</Button></div></div>)}</section>}
+ <section className="border rounded-xl p-3 space-y-2"><h3 className="text-sm font-semibold">Данные и резервная копия</h3><Button variant="outline" disabled={busy} className="w-full text-xs" onClick={()=>void action(async()=>{const path=await save({defaultPath:"finanses-backup.finsafe",filters:[{name:"Finanses",extensions:["finsafe"]}]});if(path){await writeTextFile(path,await backupVault());setMessage("Зашифрованная копия сохранена")}})}><Download className="size-4 mr-1"/>Сохранить зашифрованную копию</Button>{status?.role==="owner"&&<><Label className="text-xs flex gap-1"><Upload className="size-3"/>Импорт старой базы SQLite (снимок finance.db)</Label><Input type="file" accept=".db,.sqlite,.sqlite3" disabled={busy} onChange={e=>{const f=e.target.files?.[0];e.target.value="";if(f)void action(async()=>{const r=await importLegacy(f);setMessage(`Добавлено ${r.added}, совпало ${r.unchanged}, конфликтов ${r.conflicts}`);onDataChanged?.()})}}/></>}</section>
+ <section className="border rounded-xl p-3 space-y-2"><h3 className="font-semibold text-sm">Изменить пароль хранилища</h3><Input type="password" placeholder="Текущий пароль" value={old} onChange={e=>setOld(e.target.value)}/><Input type="password" placeholder="Новый пароль" value={pass} onChange={e=>setPass(e.target.value)}/><Button disabled={busy||!old||!pass} variant="secondary" className="w-full" onClick={()=>void action(async()=>{const r=await changePassword(old,pass);if(!r.success)throw Error(r.error);setOld("");setPass("");setMessage("Пароль обновлён")})}>Изменить</Button></section>
+ </div><DialogFooter><Button variant="outline" onClick={()=>onOpenChange(false)}>Закрыть</Button><Button variant="secondary" onClick={async()=>{await logout();onLogout();onOpenChange(false)}}><Lock className="size-4 mr-1"/>Заблокировать</Button></DialogFooter></DialogContent></Dialog>
 }

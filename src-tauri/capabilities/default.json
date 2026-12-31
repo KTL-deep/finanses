@@ -1,0 +1,2 @@
+{"identifier":"default","description":"Main Finanzes window, file picker only","windows":["main"],"permissions":["core:default","dialog:default","fs:allow-write-text-file"]}
+

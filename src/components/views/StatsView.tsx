@@ -64,17 +64,17 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
   const grocSpent = calc.spentGroc
   const grocAllocated = calc.allocatedGroc
 
-  const timurWants = (state.wants || []).filter(
-    (i) => i.author === "timur" && Boolean(i.done)
+  const ownerWants = (state.wants || []).filter(
+    (i) => i.author === "owner" && Boolean(i.done)
   )
-  const leraWants = (state.wants || []).filter(
-    (i) => i.author === "lera" && Boolean(i.done)
+  const partnerWants = (state.wants || []).filter(
+    (i) => i.author === "partner" && Boolean(i.done)
   )
-  const timurWantsSpent = timurWants.reduce(
+  const ownerWantsSpent = ownerWants.reduce(
     (s, i) => s + (Number(i.amount) || 0),
     0
   )
-  const leraWantsSpent = leraWants.reduce(
+  const partnerWantsSpent = partnerWants.reduce(
     (s, i) => s + (Number(i.amount) || 0),
     0
   )
@@ -100,8 +100,8 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
   const doughnutData = {
     labels: [
       "Продукты",
-      "Хотелки (Тимур)",
-      "Хотелки (Лера)",
+      "Хотелки (Владелец)",
+      "Хотелки (Участник)",
       "Внеплановые",
       "Погашение кредитки",
       "ЖКУ и Аренда",
@@ -111,8 +111,8 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
       {
         data: [
           grocSpent,
-          timurWantsSpent,
-          leraWantsSpent,
+          ownerWantsSpent,
+          partnerWantsSpent,
           unplanSpent,
           creditCardAmount,
           fixedSpent,
@@ -228,23 +228,23 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
       status: grocSpent <= grocAllocated ? "В норме" : "Превышение",
     },
     {
-      name: "Хотелки (Тимур)",
+      name: "Хотелки (Владелец)",
       icon: Heart,
       color: "text-indigo-500",
       bg: "bg-indigo-500/10",
       plan: Math.round(wantsAllocated / 2),
-      spent: timurWantsSpent,
-      share: totalActualSpent > 0 ? Math.round((timurWantsSpent / totalActualSpent) * 100) : 0,
+      spent: ownerWantsSpent,
+      share: totalActualSpent > 0 ? Math.round((ownerWantsSpent / totalActualSpent) * 100) : 0,
       status: "Личный фонд",
     },
     {
-      name: "Хотелки (Лера)",
+      name: "Хотелки (Участник)",
       icon: Heart,
       color: "text-pink-500",
       bg: "bg-pink-500/10",
       plan: Math.round(wantsAllocated / 2),
-      spent: leraWantsSpent,
-      share: totalActualSpent > 0 ? Math.round((leraWantsSpent / totalActualSpent) * 100) : 0,
+      spent: partnerWantsSpent,
+      share: totalActualSpent > 0 ? Math.round((partnerWantsSpent / totalActualSpent) * 100) : 0,
       status: "Личный фонд",
     },
     {
@@ -619,3 +619,4 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
     </div>
   )
 }
+

@@ -55,7 +55,7 @@ export interface WantItem {
   name: string
   amount: number
   done: boolean
-  author?: "timur" | "lera" | string
+  author?: "owner" | "partner" | string
   category?: string
   date?: string
 }

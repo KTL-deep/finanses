@@ -31,7 +31,7 @@ export function WantsView({ state, currentUser, onUpdateState }: WantsViewProps)
   const [newItemName, setNewItemName] = useState("")
   const [newItemAmount, setNewItemAmount] = useState("")
   const [newItemAuthor, setNewItemAuthor] = useState<string>(
-    currentUser?.username?.toLowerCase() === "lera" ? "lera" : "timur"
+    currentUser?.username?.toLowerCase() === "partner" ? "partner" : "owner"
   )
   const [newItemCategory, setNewItemCategory] = useState("Покупки")
   const [newItemDate, setNewItemDate] = useState(
@@ -46,7 +46,7 @@ export function WantsView({ state, currentUser, onUpdateState }: WantsViewProps)
   const [editingItem, setEditingItem] = useState<WantItem | null>(null)
   const [editName, setEditName] = useState("")
   const [editAmount, setEditAmount] = useState("")
-  const [editAuthor, setEditAuthor] = useState("timur")
+  const [editAuthor, setEditAuthor] = useState("owner")
   const [editCategory, setEditCategory] = useState("Покупки")
   const [editDate, setEditDate] = useState("")
 
@@ -81,17 +81,17 @@ export function WantsView({ state, currentUser, onUpdateState }: WantsViewProps)
   const pct = allocated > 0 ? Math.min(100, Math.round((spent / allocated) * 100)) : 0
 
   // Author breakdown (only for done === true)
-  const timurWants = items.filter((i) => i.author === "timur" && Boolean(i.done))
-  const leraWants = items.filter((i) => i.author === "lera" && Boolean(i.done))
-  const timurSpent = timurWants.reduce((s, i) => s + (Number(i.amount) || 0), 0)
-  const leraSpent = leraWants.reduce((s, i) => s + (Number(i.amount) || 0), 0)
+  const ownerWants = items.filter((i) => i.author === "owner" && Boolean(i.done))
+  const partnerWants = items.filter((i) => i.author === "partner" && Boolean(i.done))
+  const ownerSpent = ownerWants.reduce((s, i) => s + (Number(i.amount) || 0), 0)
+  const partnerSpent = partnerWants.reduce((s, i) => s + (Number(i.amount) || 0), 0)
 
   function handleAddItem(e: React.FormEvent) {
     e.preventDefault()
     if (!newItemName.trim() || !newItemAmount) return
 
     const newItem: WantItem = {
-      id: Date.now(),
+      id: crypto.randomUUID(),
       name: newItemName.trim(),
       amount: parseFloat(newItemAmount) || 0,
       author: newItemAuthor,
@@ -122,7 +122,7 @@ export function WantsView({ state, currentUser, onUpdateState }: WantsViewProps)
     setEditingItem(item)
     setEditName(item.name)
     setEditAmount(String(item.amount))
-    setEditAuthor(item.author || "timur")
+    setEditAuthor(item.author || "owner")
     setEditCategory(item.category || "Покупки")
     setEditDate(item.date || new Date().toLocaleDateString("ru-RU"))
   }
@@ -174,8 +174,8 @@ export function WantsView({ state, currentUser, onUpdateState }: WantsViewProps)
       sortable: true,
       sortValue: (row) => row.author || "",
       cell: (row) => (
-        <Badge variant={row.author === "lera" ? "secondary" : "outline"} className="text-xs">
-          {row.author === "lera" ? "Лера" : "Тимур"}
+        <Badge variant={row.author === "partner" ? "secondary" : "outline"} className="text-xs">
+          {row.author === "partner" ? "Участник" : "Владелец"}
         </Badge>
       ),
     },
@@ -334,13 +334,13 @@ export function WantsView({ state, currentUser, onUpdateState }: WantsViewProps)
               <div className="flex items-center gap-2 pt-1 text-xs">
                 <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 font-medium">
                   <span className="size-2 rounded-full bg-indigo-500" />
-                  <span>Тимур:</span>
-                  <span className="font-mono font-bold">{formatCurrency(timurSpent)}</span>
+                  <span>Владелец:</span>
+                  <span className="font-mono font-bold">{formatCurrency(ownerSpent)}</span>
                 </div>
                 <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pink-500/10 text-pink-700 dark:text-pink-300 font-medium">
                   <span className="size-2 rounded-full bg-pink-500" />
-                  <span>Лера:</span>
-                  <span className="font-mono font-bold">{formatCurrency(leraSpent)}</span>
+                  <span>Участник:</span>
+                  <span className="font-mono font-bold">{formatCurrency(partnerSpent)}</span>
                 </div>
               </div>
             </CardContent>
@@ -417,8 +417,8 @@ export function WantsView({ state, currentUser, onUpdateState }: WantsViewProps)
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="timur">Тимур</SelectItem>
-                  <SelectItem value="lera">Лера</SelectItem>
+                  <SelectItem value="owner">Владелец</SelectItem>
+                  <SelectItem value="partner">Участник</SelectItem>
                 </SelectContent>
               </Select>
 
@@ -537,8 +537,8 @@ export function WantsView({ state, currentUser, onUpdateState }: WantsViewProps)
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="timur">Тимур</SelectItem>
-                  <SelectItem value="lera">Лера</SelectItem>
+                  <SelectItem value="owner">Владелец</SelectItem>
+                  <SelectItem value="partner">Участник</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -616,3 +616,4 @@ export function WantsView({ state, currentUser, onUpdateState }: WantsViewProps)
     </div>
   )
 }
+

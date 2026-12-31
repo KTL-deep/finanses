@@ -45,7 +45,7 @@ export function EditPlanModal({
 
   function handleAddGoal() {
     const newGoal: GoalItem = {
-      id: Date.now(),
+      id: crypto.randomUUID(),
       name: "Новая цель",
       target: 100000,
       months: 12,
@@ -88,7 +88,7 @@ export function EditPlanModal({
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs">Тимур (аванс ₽)</Label>
+                <Label className="text-xs">Владелец (аванс ₽)</Label>
                 <Input
                   type="number"
                   inputMode="decimal"
@@ -106,7 +106,7 @@ export function EditPlanModal({
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Лера (аванс ₽)</Label>
+                <Label className="text-xs">Участник (аванс ₽)</Label>
                 <Input
                   type="number"
                   inputMode="decimal"
@@ -153,7 +153,7 @@ export function EditPlanModal({
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1">
-                <Label className="text-xs">Тимур (зарплата ₽)</Label>
+                <Label className="text-xs">Владелец (зарплата ₽)</Label>
                 <Input
                   type="number"
                   inputMode="decimal"
@@ -171,7 +171,7 @@ export function EditPlanModal({
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Лера (зарплата ₽)</Label>
+                <Label className="text-xs">Участник (зарплата ₽)</Label>
                 <Input
                   type="number"
                   inputMode="decimal"
@@ -569,7 +569,7 @@ export function EditPlanModal({
                         ),
                       })
                     }}
-                    title={goal.isSecret ? "Секретная цель (скрыта для Леры)" : "Обычная цель"}
+                    title={goal.isSecret ? "Секретная цель (скрыта для Участника)" : "Обычная цель"}
                   >
                     {goal.isSecret ? <EyeOff className="size-4 text-primary" /> : <Eye className="size-4 text-muted-foreground" />}
                   </Button>

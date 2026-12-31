@@ -88,7 +88,7 @@ export function GroceriesView({ state, onUpdateState }: GroceriesViewProps) {
     if (!newItemName.trim() || !newItemAmount) return
 
     const newItem: GroceryItem = {
-      id: Date.now(),
+      id: crypto.randomUUID(),
       name: newItemName.trim(),
       amount: parseFloat(newItemAmount) || 0,
       done: true, // Immediately crossed out and counted as spent
