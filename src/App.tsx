@@ -168,6 +168,15 @@ export default function App() {
     if (!commit && !previous) return
     finishSwipe(commit ? (previous ? { ...frame, offset: previous.offset } : frame) : previous!, commit)
   }
+  // Radix forceMount reuses the preview element rather than reliably invoking
+  // our ref again. Synchronize inert from the actual committed tab state before
+  // paint and before any focus attempt, including the preview-to-active handoff.
+  useLayoutEffect(() => {
+    for (const panel of stageRef.current?.querySelectorAll<HTMLDivElement>('.finance-tab-panel') ?? []) {
+      const shouldBeInert = panel.dataset.state !== 'active' || panel.hidden
+      if (panel.inert !== shouldBeInert) panel.inert = shouldBeInert
+    }
+  }, [activeTab, swipe, visitedTabs])
   useLayoutEffect(() => {
     if (pendingPanelFocus.current !== activeTab || swipe) return
     // Chromium can blur a previously inert preview after an apparently
@@ -208,7 +217,6 @@ export default function App() {
       'data-swipe-role': preview ? 'preview' : current ? 'current' : undefined,
       'data-swipe-entered': swipeEnteredTab === tab ? 'true' : undefined,
       style: current || preview ? { transform: `translate3d(${translation}px,0,0)` } : undefined,
-      ref: (element: HTMLDivElement | null) => { if (element) element.inert = activeTab !== tab },
     }
   }
 

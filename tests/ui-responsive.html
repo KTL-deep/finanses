@@ -166,6 +166,7 @@ async function fingerFollow() {
     await pause(250);
     check('finger-follow: adjacent selected after settlement',active()===1 && !stage.dataset.swipe && !preview() && panelOf(d)!==original, `active=${active()}, stage=${stage.dataset.swipe}, preview=${Boolean(preview())}`);
     check('finger-follow: no double fade after settlement',w.getComputedStyle(panelOf(d)).animationName==='none',w.getComputedStyle(panelOf(d)).animationName);
+    check('finger-follow: committed active panel is non-inert, all hidden panels remain inert',!panelOf(d).inert && [...stage.querySelectorAll('.finance-tab-panel[hidden]')].every(p=>p.inert), JSON.stringify([...stage.querySelectorAll('.finance-tab-panel')].map(p=>({id:p.id,state:p.dataset.state,inert:p.inert,hidden:p.hidden}))));
     check('finger-follow: focus moves to arriving visible/non-inert panel',d.activeElement===panelOf(d) && !panelOf(d).inert && !panelOf(d).hidden, JSON.stringify({before:focusBefore,after:focusDetails(d),events:focusEvents}));
     await pause(120);check('finger-follow: arriving focus remains stable',d.activeElement===panelOf(d),JSON.stringify({after:focusDetails(d),events:focusEvents}));
     const next=panelOf(d);
