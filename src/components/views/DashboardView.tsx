@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, useLayoutEffect, useRef } from "react"
 import { ArrowRight, Calendar, ChevronDown, ChevronRight, CreditCard, Eye, EyeOff, FileSpreadsheet, Heart, Lock, PiggyBank, Plus, Settings2, ShoppingCart, AlertOctagon, AlertTriangle, Target, NotepadText } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { calculateFinance, formatCurrency } from "@/lib/calculations"
@@ -22,6 +22,27 @@ const money = formatCurrency
 const clampPct = (n: number) => Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0
 const Money = ({ value, className }: {value: number; className?: string}) => <span className={cn("finance-money tabular-nums", className)}>{money(value)}</span>
 const MoneyLine = ({ label, value, className }: {label: string; value: number; className?: string}) => <div className={cn("finance-money-line", className)}><span>{label}</span><Money value={value}/></div>
+
+// A two-line heading keeps dense goal grids stable. The real text, tooltip and
+// a keyboard/touch button remain available; expanding a title never edits it.
+function GoalName({ name }: { name: string }) {
+  const [expanded, setExpanded] = useState(false)
+  const [clipped, setClipped] = useState(false)
+  const textRef = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    if (expanded || !textRef.current) return
+    const node = textRef.current
+    let live = true
+    const measure = () => { if (live) setClipped(node.scrollHeight > node.clientHeight + 1) }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    void document.fonts?.ready.then(measure)
+    return () => { live = false; observer.disconnect() }
+  }, [name, expanded])
+  const canToggle = clipped || expanded
+  return <h4 className="finance-goal-name"><button type="button" className="finance-goal-title-button" data-testid="goal-name-toggle" data-clipped={clipped ? "true" : "false"} disabled={!canToggle} title={name} aria-label={canToggle ? `${expanded ? 'Свернуть' : 'Показать полностью'} название цели: ${name}` : name} aria-expanded={canToggle ? expanded : undefined} onClick={()=>setExpanded(v=>!v)}><span ref={textRef} data-testid="goal-name-text" className={cn("finance-goal-title-text",expanded&&"is-expanded")}>{name}</span>{canToggle&&<ChevronDown className={cn("size-4 shrink-0 text-muted-foreground",expanded&&"rotate-180")} aria-hidden="true"/>}</button></h4>
+}
 
 export function DashboardView({ state, selectedMonth, currentUser, onOpenEditModal, onOpenTBankModal, onOpenMemoModal, onOpenDepositGoalModal, onNavigateTab }: DashboardViewProps) {
   const isAdmin = currentUser?.username?.toLowerCase() === "owner"
@@ -106,7 +127,7 @@ export function DashboardView({ state, selectedMonth, currentUser, onOpenEditMod
           const pct=goal.target>0?Math.min(100,Math.round(saved/goal.target*100)):0
           let forecast='Цель достигнута'
           if(!done){const [y,m]=selectedMonth.split('-').map(Number);const date=new Date(y,m-1+remainingMonths,1);const text=date.toLocaleString('ru-RU',{month:'long',year:'numeric'});forecast=text.charAt(0).toUpperCase()+text.slice(1)+` (${remainingMonths} мес.)`}
-          return <article data-testid="goal-card" key={goal.id} className="finance-surface finance-goal-card"><div className="finance-goal-heading"><h4>{goal.name}</h4><span className="finance-goal-percent">{pct}%</span></div>{goal.isSecret&&<span className="finance-goal-private"><Lock className="size-3"/> Личная цель</span>}<div className="finance-goal-amounts"><div><span>Накоплено</span><Money value={saved}/></div><div><span>Цель</span><Money value={goal.target}/></div></div><div className="finance-progress goal-progress" role="progressbar" aria-label={`Цель ${goal.name}: ${pct}%`} aria-valuenow={clampPct(pct)} aria-valuemin={0} aria-valuemax={100}><i style={{width:`${clampPct(pct)}%`}}/></div><p className="text-sm text-muted-foreground"><Money value={monthly}/> / мес. · {months} мес.</p><div className="finance-goal-forecast"><Calendar className="size-4 shrink-0"/><span>Прогноз: <strong>{forecast}</strong></span></div><Button type="button" variant="outline" onClick={()=>onOpenDepositGoalModal(goal)} className="w-full mt-auto"><Plus className="size-4"/> Внести досрочно</Button></article>
+          return <article data-testid="goal-card" key={goal.id} className="finance-surface finance-goal-card"><div className="finance-goal-heading"><GoalName name={goal.name}/><span className="finance-goal-percent" data-completed={done&&goal.target>0?"true":"false"}>{pct}%</span></div>{goal.isSecret&&<span className="finance-goal-private"><Lock className="size-3"/> Личная цель</span>}<div className="finance-goal-amounts"><div><span>Накоплено</span><Money value={saved}/></div><div><span>Цель</span><Money value={goal.target}/></div></div><div className="finance-progress goal-progress" role="progressbar" aria-label={`Цель ${goal.name}: ${pct}%`} aria-valuenow={clampPct(pct)} aria-valuemin={0} aria-valuemax={100}><i style={{width:`${clampPct(pct)}%`}}/></div><p className="text-sm text-muted-foreground"><Money value={monthly}/> / мес. · {months} мес.</p><div className="finance-goal-forecast"><Calendar className="size-4 shrink-0"/><span>Прогноз: <strong>{forecast}</strong></span></div><Button type="button" variant="outline" onClick={()=>onOpenDepositGoalModal(goal)} className="w-full mt-auto"><Plus className="size-4"/> Внести досрочно</Button></article>
         })}
       </div>}
     </section>

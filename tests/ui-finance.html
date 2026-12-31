@@ -7,6 +7,7 @@ const checks=[],reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const chk=(name,value,detail='')=>checks.push({name,pass:Boolean(value),detail:String(detail)});
 const wait=async(f,name)=>{for(let i=0;i<80;i++){const v=f();if(v)return v;await pause(50)}throw Error('Missing '+name)};
+const colorFor=(d,w,variable)=>{const probe=d.createElement('span');probe.style.cssText='position:absolute;visibility:hidden;color:hsl(var('+variable+'))';d.body.append(probe);const value=w.getComputedStyle(probe).color;probe.remove();return value;};
 const norm=s=>s.replace(/[\u00a0\u202f\s]/g,'').replace(/−/g,'-');
 function money(el){
  if(!el)return NaN;
@@ -64,11 +65,16 @@ async function inspect(s,width){
     const cards=d.querySelectorAll('[data-testid="goal-card"]');
     chk('base: saved goal 60%, actual 18000 of 30000',cards[1]?.querySelector('.finance-goal-percent')?.textContent==='60%'&&same(Array.from(cards[1].querySelectorAll('.finance-goal-amounts .finance-money'),money),[18000,30000]));
   }
-  if(s==='single')chk('single: zero-target goal renders once and finite percent',d.querySelectorAll('[data-testid="goal-card"]').length===1&&t(d,'goal-card').querySelector('.finance-goal-percent').textContent==='0%');
+  if(s==='single'){
+   const pct=t(d,'goal-card').querySelector('.finance-goal-percent');
+   chk('single: zero-target goal renders once and finite neutral percent',d.querySelectorAll('[data-testid="goal-card"]').length===1&&pct.textContent==='0%'&&pct.dataset.completed==='false'&&w.getComputedStyle(pct).color===colorFor(d,w,'--foreground'));
+  }
   if(s==='many'||s==='partner'){
    const cards=[...d.querySelectorAll('[data-testid="goal-card"]')];
    chk(s+': dynamic 10+ goal cards',cards.length===(s==='many'?12:11),cards.length);
    chk(s+': overfunded first goal capped display 100%, actual not clamped',cards[0]?.querySelector('.finance-goal-percent').textContent==='100%'&&money(cards[0].querySelector('.finance-goal-amounts .finance-money'))===15000);
+   const completed=cards[0].querySelector('.finance-goal-percent'),incomplete=cards[1].querySelector('.finance-goal-percent');
+   chk(s+': completed percentage green and incomplete neutral by actual CSS',completed.dataset.completed==='true'&&incomplete.dataset.completed==='false'&&w.getComputedStyle(completed).color===colorFor(d,w,'--finance-positive')&&w.getComputedStyle(incomplete).color===colorFor(d,w,'--foreground')&&w.getComputedStyle(completed).color!==w.getComputedStyle(incomplete).color);
    const long=cards.find(c=>c.textContent.includes('QA_LONG_LABEL_'));
    chk(s+': long goal title fully retained',long?.querySelector('h4')?.textContent===q.original.goals[10].name);
    chk(s+': long title/card safe horizontal layout',long&&long.scrollWidth<=long.clientWidth+1&&d.documentElement.scrollWidth<=d.documentElement.clientWidth+1,long?.scrollWidth+'/'+long?.clientWidth);
@@ -78,11 +84,52 @@ async function inspect(s,width){
   verifyReadOnly(s,q);
  } finally{f.remove();}
 }
+async function adaptive(s,width){
+ const {f,d,w,q}=await openFrame(s,width);
+ try{
+  const cards=[...d.querySelectorAll('[data-testid="goal-card"]')],grid=t(d,'goal-grid');
+  const expectedCount=s.startsWith('count')?Number(s.slice(5)):1;
+  const label=s+' @ '+width;
+  chk(label+': exact cardinality and viewport',cards.length===expectedCount&&w.innerWidth===width,cards.length+'/'+w.innerWidth);
+  chk(label+': no document horizontal overflow',d.documentElement.scrollWidth<=d.documentElement.clientWidth+1,d.documentElement.scrollWidth+'/'+d.documentElement.clientWidth);
+  if(expectedCount===0)chk(label+': empty state instead of phantom card',!!t(d,'goal-empty')&&!grid);
+  else{
+   const g=grid.getBoundingClientRect();
+   const contained=cards.every(c=>{const r=c.getBoundingClientRect();return r.left>=g.left-1&&r.right<=g.right+1&&r.width>0&&c.scrollWidth<=c.clientWidth+1});
+   chk(label+': cards contained and no internal horizontal overflow',contained,JSON.stringify(cards.map(c=>[c.scrollWidth,c.clientWidth])));
+   if(expectedCount===1||width<768)chk(label+': card(s) fill available grid width',cards.every(c=>Math.abs(c.getBoundingClientRect().width-g.width)<=2),JSON.stringify(cards.map(c=>[c.getBoundingClientRect().width,g.width])));
+   if(width>=768&&expectedCount>1)chk(label+': desktop uses multiple adaptive columns',new Set(cards.map(c=>Math.round(c.getBoundingClientRect().left))).size>=2);
+   if(width<768&&expectedCount>1)chk(label+': mobile stacks in document order',cards.slice(1).every((c,i)=>c.getBoundingClientRect().top>=cards[i].getBoundingClientRect().bottom-1));
+  }
+  if(s==='long-title'){
+   const heading=cards[0].querySelector('h4'),name=cards[0].querySelector('[data-testid="goal-name-text"]'),button=cards[0].querySelector('[data-testid="goal-name-toggle"]'),full=q.original.goals[0].name;
+   await wait(()=>button.dataset.clipped==='true',label+' measured clipping');
+   const height=name.getBoundingClientRect().height,style=w.getComputedStyle(name);
+   chk(label+': default long title clamped to two lines, full text accessible',name.textContent===full&&button.title===full&&button.getAttribute('aria-label').includes(full)&&button.getAttribute('aria-expanded')==='false'&&style.webkitLineClamp==='2'&&heading.scrollWidth<=heading.clientWidth+1);
+   button.focus();button.click();await pause(80);
+   chk(label+': title expansion restores full text without financial action',button.getAttribute('aria-expanded')==='true'&&name.classList.contains('is-expanded')&&name.getBoundingClientRect().height>height&&name.textContent===full&&q.written.length===0);
+   button.click();await pause(80);
+   chk(label+': title re-collapse and focus persist',button.getAttribute('aria-expanded')==='false'&&!name.classList.contains('is-expanded')&&d.activeElement===button);
+  }
+  if(s==='long-amount'){
+   const vals=[...cards[0].querySelectorAll('.finance-goal-amounts .finance-money')];
+   chk(label+': long amount digits preserved',same(vals.map(money),[1234567890123,9876543210123]));
+   chk(label+': long amount blocks have no horizontal overflow',vals.every(v=>{const r=v.getBoundingClientRect(),p=v.parentElement.getBoundingClientRect();return r.left>=p.left-1&&r.right<=p.right+1&&v.scrollWidth<=v.clientWidth+1}),JSON.stringify(vals.map(v=>[v.scrollWidth,v.clientWidth])));
+  }
+  if(s==='percent-overflow'){
+   const card=cards[0],bar=t(d,'fund-card-groceries').querySelector('[role=progressbar]'),pct=card.querySelector('.finance-goal-percent');
+   chk(label+': overfunded goal percentage capped and contained',pct.textContent==='100%'&&pct.dataset.completed==='true'&&w.getComputedStyle(pct).color===colorFor(d,w,'--finance-positive')&&pct.scrollWidth<=pct.clientWidth+1);
+   chk(label+': overspent fund bar clamps 100 without hiding signed actual',bar.getAttribute('aria-valuenow')==='100'&&Number(bar.getAttribute('aria-valuemax'))===100&&money(t(d,'fund-card-groceries').querySelector('.finance-fund-amount'))<0);
+   chk(label+': actual large spend remains exact',money(t(d,'fund-card-groceries').querySelector('.finance-fund-details .finance-money'))===1234567890123);
+  }
+  verifyReadOnly(label,q);
+ } finally{f.remove();}
+}
 async function saving(){
  const {f,d,w,q}=await openFrame('save-error',390);
  try {
    chk('save: cloud disconnected independent from saved local',t(d,'cloud-status')?.textContent.includes('Не подключено')&&!!t(d,'save-status')?.querySelector('.is-ok'));
-   t(d,'goal-card').querySelector('button').click();
+   t(d,'goal-card').querySelector('button:not([data-testid="goal-name-toggle"])').click();
    const dialog=await wait(()=>d.querySelector('[role="dialog"]'),'goal deposit dialog');
    const input=dialog.querySelector('input[type=number]');
    Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(input,'500');
@@ -101,5 +148,5 @@ async function saving(){
    chk('save: cloud status still separate',!!t(d,'cloud-status')&&t(d,'cloud-status').textContent.includes('Не подключено'));
  }finally{f.remove();}
 }
-(async()=>{try{for(const [s,w] of [['base',390],['unpaid',1280],['deficit',360],['zero',390],['single',390],['many',360],['partner',1280]])await inspect(s,w);await saving();}catch(e){chk('fixture exception',false,e.stack||String(e))}finally{document.querySelector('#result').textContent=JSON.stringify({reduced,checks})}})();
+(async()=>{try{for(const [s,w] of [['base',390],['unpaid',1280],['deficit',360],['zero',390],['single',390],['many',360],['partner',1280]])await inspect(s,w);for(const width of [320,390,1180])for(const s of ['count0','count1','count2','count3','count5','count10','long-title','long-amount','percent-overflow'])await adaptive(s,width);await saving();}catch(e){chk('fixture exception',false,e.stack||String(e))}finally{document.querySelector('#result').textContent=JSON.stringify({reduced,checks})}})();
 </script>

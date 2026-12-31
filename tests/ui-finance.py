@@ -24,6 +24,14 @@ if(scenario==='deficit') Object.assign(basePlan,{incomes:{tAdv:1,lAdv:0,tSal:500
 if(scenario==='zero') Object.assign(basePlan,{incomes:{tAdv:0,tSal:0,lAdv:0,lSal:0},fixed:{comm:10,rent:20},creditCard:{amount:0,phase:'salary',isPaid:false},goals:[]});
 if(scenario==='many'||scenario==='partner') basePlan.goals=Array.from({length:12},(_,i)=>mkGoal('qa-many-'+i,i===11?'QA_PRIVATE_SENTINEL':i===10?'QA_LONG_LABEL_'+('ОченьДлиннаяЦель'.repeat(12)):'QA goal '+i,12000,12,i===0?15000:0,i===11));
 if(scenario==='single') basePlan.goals=[mkGoal('single','QA one goal',0,0,0)];
+if(/^count(0|1|2|3|5|10)$/.test(scenario)) basePlan.goals=Array.from({length:Number(scenario.slice(5))},(_,i)=>mkGoal('count-'+i,'QA goal '+(i+1),12000,12,i*100));
+if(scenario==='long-title') basePlan.goals=[mkGoal('title','QA_LONG_LABEL_'+('ОченьДлиннаяЦель'.repeat(12)),12000,12,1000)];
+if(scenario==='long-amount') basePlan.goals=[mkGoal('amount','QA amount',9876543210123,12,1234567890123)];
+if(scenario==='percent-overflow') {
+ basePlan.goals=[mkGoal('percent','QA percent',12000,12,999999999)];
+ basePlan.distPct={groc:100,wants:0,unplan:0,save:0};
+ basePlan.groceries=[{id:'extreme',name:'QA ratio overflow',amount:1234567890123,done:true}];
+}
 if(scenario==='unpaid') basePlan.creditCard.isPaid=false;
 window.__qa={written:[],calls:[],refs:[],original:JSON.parse(JSON.stringify(basePlan)),failCount:0};
 let stored=structuredClone(basePlan);
@@ -135,10 +143,10 @@ def main():
   thread=threading.Thread(target=server.serve_forever);thread.start()
   try:
    for reduced in (False,True):
-    args=[chrome,'--headless','--disable-gpu','--no-first-run','--disable-default-apps','--disable-sync','--disable-background-networking',f'--user-data-dir={Path(tmp)/str(reduced)}','--virtual-time-budget=30000','--dump-dom']
+    args=[chrome,'--headless','--disable-gpu','--no-first-run','--disable-default-apps','--disable-sync','--disable-background-networking',f'--user-data-dir={Path(tmp)/str(reduced)}','--virtual-time-budget=55000','--dump-dom']
     if reduced:args.append('--force-prefers-reduced-motion=reduce')
     args.append(f'http://127.0.0.1:{server.server_address[1]}/fixture')
-    r=subprocess.run(args,capture_output=True,timeout=120)
+    r=subprocess.run(args,capture_output=True,timeout=180)
     if r.returncode:raise RuntimeError('Chrome failed: '+r.stderr.decode(errors='replace')[-1000:])
     match=re.search(r'<pre id="result">(.*?)</pre>',r.stdout.decode('utf-8',errors='replace'),re.S);assert match and match.group(1)!='pending','Fixture timed out'
     result=json.loads(html.unescape(match.group(1))); assert result['reduced']==reduced and result['checks']
