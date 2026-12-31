@@ -1,0 +1,99 @@
+name: Verify actual Finanses 2.0.1 upgrades
+on:
+  push:
+    branches: ['release/2.0.1-assets']
+    paths: ['qa-plan.json']
+permissions: {}
+jobs:
+  production-apk-upgrade:
+    permissions: { contents: read }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Fetch and verify exact production APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sdkmanager 'build-tools;35.0.0'
+          qa="$RUNNER_TEMP/finanses-production-qa"
+          sha=$(python3 reconstruct-qa.py Finanses-Android-2.0.1.apk "$qa/candidate.apk")
+          echo "CANDIDATE_SHA=$sha" >> "$GITHUB_ENV"
+          curl --fail --show-error --location --proto '=https' --proto-redir '=https' https://github.com/KTL-deep/finanses/releases/download/v2.0.0/Finanses-Android-2.0.0.apk --output "$qa/stable.apk"
+          printf '%s  %s\n' '26ae1de2e22f0153e18fffc9594cdfb22f5bc47680e084a558031fa18aa34310' "$qa/stable.apk" | sha256sum --check -
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            python3 ci/android/production-upgrade-smoke.py "$RUNNER_TEMP/finanses-production-qa" "$RUNNER_TEMP/finanses-production-qa/candidate.apk" "$CANDIDATE_SHA"
+            python3 ci/android/production-launcher-proof.py "$RUNNER_TEMP/finanses-production-qa"
+      - name: Upload only synthetic upgrade evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-upgrade-proof
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/finanses-production-qa/production-upgrade-proof.json
+            ${{ runner.temp }}/finanses-production-qa/launcher-icon-after.png
+            ${{ runner.temp }}/finanses-production-qa/launcher-icon-after-bounds.json
+            ${{ runner.temp }}/finanses-production-qa/app-info-icon-after.png
+            ${{ runner.temp }}/finanses-production-qa/production-icon-evidence.txt
+  production-windows-upgrade:
+    permissions: { contents: read }
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - run: npm run build
+      - name: Verify exact Setup upgrade and encrypted synthetic record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $path=Join-Path $env:RUNNER_TEMP 'Finanses-Setup-2.0.1-x64.exe'
+          $sha=python reconstruct-qa.py Finanses-Setup-2.0.1-x64.exe $path
+          if ($LASTEXITCODE -ne 0) { throw 'Reconstruction failed' }
+          pwsh -File ci/windows-upgrade-smoke.ps1 -NewSetup $path -OldSetupSha256 e8a2916dc57e2b1cfc328111577f093cb0d0d486e93b7ea7dcee4bcbbbc321a1 -NewSetupSha256 $sha -Version 2.0.1
+          if ($LASTEXITCODE -ne 0) { throw 'Windows upgrade failed' }
