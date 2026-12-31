@@ -15,7 +15,7 @@ import {
   BarChart3,
   Sparkles,
 } from "lucide-react"
-import { motion, AnimatePresence } from "motion/react"
+import { motion, useReducedMotion } from "motion/react"
 import { cn } from "@/lib/utils"
 
 import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter } from "@/components/ui/dialog"
@@ -76,6 +76,51 @@ export default function App() {
 
   // Active tab
   const [activeTab, setActiveTab] = useState<string>("overview")
+  const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(["overview"]))
+  const reduceMotion = useReducedMotion()
+  const swipeStart = useRef<{x: number; y: number; at: number; tab: string} | null>(null)
+  const panelOrder = ["overview", "groceries", "wants", "unplanned", "stats"]
+  const onPanelTouchStart = (event: React.TouchEvent<HTMLElement>) => {
+    swipeStart.current = null
+    if (event.touches.length !== 1 || document.querySelector('[role="dialog"][data-state="open"]')) return
+    const touch = event.touches[0]
+    // Leave the OS edge gestures (Android back) untouched.
+    if (touch.clientX < 24 || touch.clientX > window.innerWidth - 24) return
+    const target = event.target
+    const reserved = 'input,textarea,select,button,a,canvas,table,[contenteditable=true],[role="button"],[role="slider"],[role="dialog"],[role="textbox"],[data-no-tab-swipe],.drag-handle'
+    if (!(target instanceof Element) || target.closest(reserved) || document.activeElement?.matches('input,textarea,select,[contenteditable=true]')) return
+    // Do not steal horizontal panning, even from a nested scroll area.
+    for (let node: Element | null = target; node && node !== event.currentTarget; node = node.parentElement) {
+      if (/^(auto|scroll)$/.test(getComputedStyle(node).overflowX)) return
+    }
+    swipeStart.current = { x: touch.clientX, y: touch.clientY, at: performance.now(), tab: activeTab }
+  }
+  const onPanelTouchMove = (event: React.TouchEvent<HTMLElement>) => {
+    const start = swipeStart.current
+    if (!start) return
+    if (event.touches.length !== 1) { swipeStart.current = null; return }
+    const touch = event.touches[0]
+    const dx = Math.abs(touch.clientX - start.x), dy = Math.abs(touch.clientY - start.y)
+    if (dy >= 18 && dy > dx) swipeStart.current = null
+    // Do not preventDefault: vertical/native horizontal scrolling stays native.
+  }
+  const onPanelTouchEnd = (event: React.TouchEvent<HTMLElement>) => {
+    const start = swipeStart.current
+    swipeStart.current = null
+    if (!start || event.touches.length || event.changedTouches.length !== 1 || start.tab !== activeTab || performance.now() - start.at > 900) return
+    const touch = event.changedTouches[0]
+    const dx = touch.clientX - start.x, dy = Math.abs(touch.clientY - start.y)
+    if (Math.abs(dx) < 64 || Math.abs(dx) < dy * 1.5 || document.querySelector('[role="dialog"][data-state="open"]')) return
+    const next = panelOrder[panelOrder.indexOf(start.tab) + (dx < 0 ? 1 : -1)]
+    if (!next) return // no wrap at ends
+    const old = document.querySelector('.finance-tab-panel[data-state="active"]')
+    const restoreFocus = !!old?.contains(document.activeElement)
+    setActiveTab(next)
+    if (restoreFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>('.finance-tab-panel[data-state="active"]')?.focus({ preventScroll: true }))
+  }
+  useEffect(() => {
+    setVisitedTabs(previous => previous.has(activeTab) ? previous : new Set([...previous, activeTab]))
+  }, [activeTab])
 
   // Theme
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -197,13 +242,13 @@ export default function App() {
     <div className="min-h-[100dvh] bg-background text-foreground flex flex-col font-sans selection:bg-primary/10">
       {/* Top Header Navigation */}
       <header className="sticky top-0 z-40 glass-nav border-b border-border/70 safe-top transition-colors">
-        <div className="flex h-14 sm:h-16 items-center px-3 sm:px-4 md:px-8 max-w-7xl mx-auto justify-between gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 pb-2 sm:flex sm:h-16 sm:px-4 sm:pb-0 md:px-8 max-w-7xl mx-auto justify-between">
           {/* Left: Brand */}
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <div className="size-8 rounded-xl bg-foreground text-background flex items-center justify-center font-bold text-xs tracking-tight shadow-soft shrink-0">
               TL
             </div>
-            <div className="flex flex-col">
+            <div className="flex min-w-0 flex-col">
               <span className="font-bold text-xs sm:text-sm tracking-tight leading-tight flex items-center gap-1.5">
                 Финансовая Архитектура
                 <span className="hidden xl:inline-block size-1.5 rounded-full bg-emerald-500" />
@@ -232,7 +277,7 @@ export default function App() {
           </div>
 
           {/* Center: Month Selector with Double-Bezel touch */}
-          <div className="flex items-center gap-1 border border-border/80 rounded-full px-1 py-0.5 bg-card/80 shadow-xs shrink-0">
+          <div className="col-span-2 row-start-2 justify-self-center flex items-center gap-1 border border-border/80 rounded-full px-1 py-0.5 bg-card/80 shadow-xs shrink-0">
             <Button
               variant="ghost"
               size="icon-xs"
@@ -257,12 +302,12 @@ export default function App() {
           </div>
 
           {/* Right: Theme Toggle & User Nav */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="col-start-2 row-start-1 justify-self-end flex shrink-0 items-center gap-1.5 sm:gap-2">
             <Button
               variant="ghost"
               size="icon-sm"
               onClick={() => setIsDarkMode(!isDarkMode)}
-              className="h-8.5 w-8.5 rounded-xl border border-border/50 bg-background/50 text-muted-foreground hover:text-foreground"
+              className="size-9 rounded-xl border border-border/50 bg-background/50 text-muted-foreground hover:text-foreground"
               title="Переключить тему"
               aria-label="Переключить тему"
             >
@@ -272,8 +317,8 @@ export default function App() {
             {currentUser && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" className="relative h-8.5 w-8.5 rounded-full p-0">
-                    <Avatar className="h-8.5 w-8.5 border border-border/80 shadow-xs">
+                  <Button variant="ghost" className="relative size-9 rounded-full p-0">
+                    <Avatar className="size-9 border border-border/80 shadow-xs">
                       <AvatarFallback className="font-bold text-xs bg-muted text-foreground">
                         {currentUser.name.slice(0, 1)}
                       </AvatarFallback>
@@ -319,21 +364,21 @@ export default function App() {
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 space-y-6 p-3.5 sm:p-5 md:p-8 max-w-7xl mx-auto w-full pb-28 md:pb-12">
+      <main onTouchStart={onPanelTouchStart} onTouchMove={onPanelTouchMove} onTouchEnd={onPanelTouchEnd} onTouchCancel={() => { swipeStart.current = null }} className="flex-1 space-y-6 p-3.5 sm:p-5 md:p-8 max-w-7xl mx-auto w-full pb-28 md:pb-12">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           {/* Desktop Navigation Tabs */}
           <div className="hidden md:flex items-center justify-between">
             <TabsList className="bg-muted/50 border border-border/60 p-1.5 rounded-2xl flex items-center gap-1 shadow-xs">
               <TabsTrigger
                 value="overview"
-                className="rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
+                className="finance-tab-trigger rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
               >
                 <LayoutDashboard className="size-4" />
                 Обзор
               </TabsTrigger>
               <TabsTrigger
                 value="groceries"
-                className="rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
+                className="finance-tab-trigger rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
               >
                 <ShoppingCart className="size-4" />
                 Продукты ({calc.pG}%)
@@ -343,7 +388,7 @@ export default function App() {
               </TabsTrigger>
               <TabsTrigger
                 value="wants"
-                className="rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
+                className="finance-tab-trigger rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
               >
                 <Heart className="size-4" />
                 Хотелки ({calc.pW}%)
@@ -353,7 +398,7 @@ export default function App() {
               </TabsTrigger>
               <TabsTrigger
                 value="unplanned"
-                className="rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
+                className="finance-tab-trigger rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
               >
                 <AlertOctagon className="size-4" />
                 Внеплановые ({calc.pU}%)
@@ -363,7 +408,7 @@ export default function App() {
               </TabsTrigger>
               <TabsTrigger
                 value="stats"
-                className="rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
+                className="finance-tab-trigger rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
               >
                 <BarChart3 className="size-4" />
                 Статистика
@@ -371,16 +416,9 @@ export default function App() {
             </TabsList>
           </div>
 
-          {/* Fluid Tab Views with Motion */}
-          <AnimatePresence mode="wait">
-            {activeTab === "overview" && (
-              <TabsContent key="overview" value="overview" className="mt-0 focus-visible:outline-none" forceMount>
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                >
+          {/* Keep visited panels mounted, and animate only the visible panel. */}
+            {(activeTab === "overview" || visitedTabs.has("overview")) && (
+              <TabsContent key="overview" value="overview" className="finance-tab-panel mt-0 focus-visible:outline-none" hidden={activeTab !== "overview"} forceMount>
                   <DashboardView
                     state={planState}
                     selectedMonth={selectedMonth}
@@ -391,73 +429,50 @@ export default function App() {
                     onOpenTBankModal={() => setTbankImportOpen(true)}
                     onOpenMemoModal={() => setMemoOpen(true)}
                     onOpenDepositGoalModal={(g) => setDepositGoal(g)}
-                    onNavigateTab={(tab) => setActiveTab(tab)}
+                    onNavigateTab={(tab) => {
+                      setActiveTab(tab)
+                      requestAnimationFrame(() => {
+                        const panel = document.querySelector<HTMLElement>('.finance-tab-panel[data-state="active"]')
+                        panel?.focus({ preventScroll: true })
+                      })
+                    }}
                   />
-                </motion.div>
               </TabsContent>
             )}
 
-            {activeTab === "groceries" && (
-              <TabsContent key="groceries" value="groceries" className="mt-0 focus-visible:outline-none" forceMount>
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                >
+            {(activeTab === "groceries" || visitedTabs.has("groceries")) && (
+              <TabsContent key="groceries" value="groceries" className="finance-tab-panel mt-0 focus-visible:outline-none" hidden={activeTab !== "groceries"} forceMount>
                   <GroceriesView state={planState} onUpdateState={handleStateUpdate} />
-                </motion.div>
               </TabsContent>
             )}
 
-            {activeTab === "wants" && (
-              <TabsContent key="wants" value="wants" className="mt-0 focus-visible:outline-none" forceMount>
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                >
+            {(activeTab === "wants" || visitedTabs.has("wants")) && (
+              <TabsContent key="wants" value="wants" className="finance-tab-panel mt-0 focus-visible:outline-none" hidden={activeTab !== "wants"} forceMount>
                   <WantsView
                     state={planState}
                     currentUser={currentUser}
                     onUpdateState={handleStateUpdate}
                   />
-                </motion.div>
               </TabsContent>
             )}
 
-            {activeTab === "unplanned" && (
-              <TabsContent key="unplanned" value="unplanned" className="mt-0 focus-visible:outline-none" forceMount>
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                >
+            {(activeTab === "unplanned" || visitedTabs.has("unplanned")) && (
+              <TabsContent key="unplanned" value="unplanned" className="finance-tab-panel mt-0 focus-visible:outline-none" hidden={activeTab !== "unplanned"} forceMount>
                   <UnplannedView state={planState} onUpdateState={handleStateUpdate} />
-                </motion.div>
               </TabsContent>
             )}
 
-            {activeTab === "stats" && (
-              <TabsContent key="stats" value="stats" className="mt-0 focus-visible:outline-none" forceMount>
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
-                >
+            {(activeTab === "stats" || visitedTabs.has("stats")) && (
+              <TabsContent key="stats" value="stats" className="finance-tab-panel mt-0 focus-visible:outline-none" hidden={activeTab !== "stats"} forceMount>
                   <StatsView state={planState} selectedMonth={selectedMonth} />
-                </motion.div>
               </TabsContent>
             )}
-          </AnimatePresence>
+
         </Tabs>
       </main>
 
       {/* Mobile Native Bottom Navigation Dock */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 glass-nav border-t border-border/70 pb-[max(env(safe-area-inset-bottom,0px),10px)] pt-2 px-3 shadow-glass">
+      <nav className="finance-mobile-nav md:hidden fixed bottom-0 inset-x-0 z-40 glass-nav border-t border-border/70 pb-[max(env(safe-area-inset-bottom,0px),10px)] pt-2 px-3 shadow-glass">
         <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
           {[
             { id: "overview", label: "Обзор", icon: LayoutDashboard },
@@ -480,12 +495,13 @@ export default function App() {
                     : "text-muted-foreground hover:text-foreground"
                 )}
                 aria-label={tab.label}
+                aria-current={isActive ? "page" : undefined}
               >
                 {isActive && (
                   <motion.div
                     layoutId="mobile-nav-active-pill"
-                    className="absolute inset-0 bg-primary/10 rounded-xl"
-                    transition={{ type: "spring", bounce: 0.2, duration: 0.3 }}
+                    className="absolute bottom-0 left-1/4 right-1/4 h-0.5 bg-primary rounded-full"
+                    transition={{ duration: reduceMotion ? 0 : 0.18, ease: [0.23, 1, 0.32, 1] }}
                   />
                 )}
                 <div className="relative">
