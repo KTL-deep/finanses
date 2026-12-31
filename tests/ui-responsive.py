@@ -15,6 +15,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 import re
 import shutil
 import subprocess
@@ -79,9 +80,27 @@ def run_mode(chrome: str, url: str, profile: Path, reduced: bool) -> dict:
     return result
 
 
+def capture_phases(chrome: str, url: str, root: Path, capture_dir: Path) -> None:
+    """Representative stills from the actual mounted DOM; not a simulated video."""
+    capture_dir = capture_dir.resolve()
+    capture_dir.mkdir(parents=True, exist_ok=True)
+    for i, phase in enumerate(("start", "drag45", "drag120", "completed")):
+        name = f"{i:02d}-{phase}"
+        image = capture_dir / f"{name}.png"
+        args = [chrome, "--headless", "--disable-gpu", "--no-first-run", "--disable-default-apps",
+                "--disable-sync", "--disable-background-networking", f"--user-data-dir={root / name}",
+                "--window-size=420,850", "--virtual-time-budget=7000", f"--screenshot={image}",
+                f"{url}?phase={phase}"]
+        process = subprocess.run(args, capture_output=True, timeout=100, check=False)
+        if process.returncode or not image.is_file() or image.stat().st_size < 4096:
+            raise RuntimeError(f"Visual capture failed: {phase}; {process.stderr.decode(errors='replace')[-1000:]}")
+        print(f"[CAPTURE] {image.name}: {image.stat().st_size} bytes", flush=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dist", default="dist", type=Path)
+    parser.add_argument("--capture-dir", type=Path, help="capture four representative actual DOM swipe phases after passing tests")
     opts = parser.parse_args()
     root = opts.dist.resolve()
     source = (root / "index.html").read_text(encoding="utf-8")
@@ -96,9 +115,10 @@ def main() -> int:
             super().__init__(*args, directory=str(root), **kwargs)
 
         def do_GET(self):
-            if self.path not in ("/fixture", "/app"):
+            path = urlsplit(self.path).path
+            if path not in ("/fixture", "/app"):
                 return super().do_GET()
-            payload = fixture if self.path == "/fixture" else page
+            payload = fixture if path == "/fixture" else page
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(payload)))
@@ -128,6 +148,8 @@ def main() -> int:
                     print(f"[{status}] {label}: {check.get('name')} {check.get('detail', '')}", flush=True)
                     if status == "FAIL":
                         failures.append((label, check))
+            if not failures and opts.capture_dir:
+                capture_phases(chrome_path(), f"http://127.0.0.1:{server.server_address[1]}/fixture", Path(temp), opts.capture_dir)
         finally:
             server.shutdown()
             worker.join()

@@ -177,3 +177,22 @@
   .finance-tab-trigger, .finance-tab-trigger::after { transition: none; }
   .finance-mobile-nav button, .finance-mobile-nav button svg { transition: none; }
 }
+
+/* Horizontal swipe staging: active content stays in normal flow; the adjacent
+   panel is an inert overlay. Only settling uses a transition; dragging follows
+   the finger without lag and never exposes a panel beyond the ends. */
+.finance-tab-stage { position: relative; min-width: 0; }
+.finance-tab-stage[data-swipe] { overflow: hidden; overflow: clip; }
+.finance-tab-stage[data-swipe] .finance-tab-panel[data-swipe-role],
+.finance-tab-panel[data-swipe-entered="true"] { animation: none !important; }
+.finance-tab-stage[data-swipe="dragging"] .finance-tab-panel[data-swipe-role] { transition: none; will-change: transform; }
+.finance-tab-stage[data-swipe="settling"] .finance-tab-panel[data-swipe-role] { transition: transform 180ms var(--ease-out); will-change: transform; }
+.finance-tab-stage .finance-tab-panel[data-swipe-role="preview"] {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .finance-tab-stage[data-swipe] .finance-tab-panel[data-swipe-role] { transition: none; }
+}

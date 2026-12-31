@@ -49,5 +49,13 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: google-chrome --version
-      - run: python3 tests/ui-responsive.py --dist dist
+      - run: python3 tests/ui-responsive.py --dist dist --capture-dir ui-swipe-frames
 
+
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finanses-ui-swipe-frames
+          path: ui-swipe-frames/*.png
+          retention-days: 7
+          if-no-files-found: error

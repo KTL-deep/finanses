@@ -74,53 +74,115 @@ export default function App() {
   const alive=useRef(false)
   alive.current=!!currentUser
 
-  // Active tab
+  // Active tab; swipe staging never edits or recreates visited forms.
   const [activeTab, setActiveTab] = useState<string>("overview")
   const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set(["overview"]))
   const reduceMotion = useReducedMotion()
-  const swipeStart = useRef<{x: number; y: number; at: number; tab: string} | null>(null)
+  type SwipeFrame = { from: string; to: string | null; offset: number; width: number; direction: 1 | -1; settling: boolean }
+  type SwipeStart = { x: number; y: number; tab: string; width: number; axis: "pending" | "horizontal" }
+  const swipeStart = useRef<SwipeStart | null>(null)
+  const swipeFrame = useRef<SwipeFrame | null>(null)
+  const [swipe, setSwipe] = useState<SwipeFrame | null>(null)
+  const [swipeEnteredTab, setSwipeEnteredTab] = useState<string | null>(null)
+  const swipeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
   const panelOrder = ["overview", "groceries", "wants", "unplanned", "stats"]
+  const showSwipe = (frame: SwipeFrame | null) => { swipeFrame.current = frame; setSwipe(frame) }
+  const clearSwipeTimer = () => { if (swipeTimer.current !== null) clearTimeout(swipeTimer.current); swipeTimer.current = null }
+  const navigateTab = (tab: string) => {
+    clearSwipeTimer(); swipeStart.current = null; showSwipe(null)
+    if (tab !== activeTab) { setSwipeEnteredTab(null); setActiveTab(tab) }
+  }
+  const finishSwipe = (frame: SwipeFrame, commit: boolean) => {
+    clearSwipeTimer()
+    const old = document.querySelector('.finance-tab-panel[data-state="active"]')
+    const restoreFocus = !!old?.contains(document.activeElement)
+    const done = () => {
+      swipeTimer.current = null
+      if (commit && frame.to) {
+        setSwipeEnteredTab(frame.to) // no second fade after horizontal arrival
+        setActiveTab(frame.to)
+        if (restoreFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>('.finance-tab-panel[data-state="active"]')?.focus({ preventScroll: true }))
+      }
+      showSwipe(null)
+    }
+    if (reduceMotion) { done(); return }
+    showSwipe({ ...frame, offset: commit ? -frame.direction * frame.width : 0, settling: true })
+    swipeTimer.current = setTimeout(done, 200)
+  }
   const onPanelTouchStart = (event: React.TouchEvent<HTMLElement>) => {
     swipeStart.current = null
-    if (event.touches.length !== 1 || document.querySelector('[role="dialog"][data-state="open"]')) return
+    if (swipeFrame.current?.settling || event.touches.length !== 1 || document.querySelector('[role="dialog"][data-state="open"]')) return
     const touch = event.touches[0]
-    // Leave the OS edge gestures (Android back) untouched.
     if (touch.clientX < 24 || touch.clientX > window.innerWidth - 24) return
     const target = event.target
     const reserved = 'input,textarea,select,button,a,canvas,table,[contenteditable=true],[role="button"],[role="slider"],[role="dialog"],[role="textbox"],[data-no-tab-swipe],.drag-handle'
     if (!(target instanceof Element) || target.closest(reserved) || document.activeElement?.matches('input,textarea,select,[contenteditable=true]')) return
-    // Do not steal horizontal panning, even from a nested scroll area.
     for (let node: Element | null = target; node && node !== event.currentTarget; node = node.parentElement) {
       if (/^(auto|scroll)$/.test(getComputedStyle(node).overflowX)) return
     }
-    swipeStart.current = { x: touch.clientX, y: touch.clientY, at: performance.now(), tab: activeTab }
+    const width = stageRef.current?.getBoundingClientRect().width ?? event.currentTarget.clientWidth
+    if (width <= 0) return
+    swipeStart.current = { x: touch.clientX, y: touch.clientY, tab: activeTab, width, axis: "pending" }
+  }
+  const cancelTouchSwipe = () => {
+    swipeStart.current = null
+    const frame = swipeFrame.current
+    if (frame && !frame.settling) finishSwipe(frame, false)
+  }
+  const frameFor = (start: SwipeStart, dx: number): SwipeFrame => {
+    const direction: 1 | -1 = dx < 0 ? 1 : -1
+    const to = panelOrder[panelOrder.indexOf(start.tab) + direction] ?? null
+    const offset = to ? Math.max(-start.width, Math.min(start.width, dx)) : Math.sign(dx) * Math.min(42, Math.abs(dx) * .22)
+    return { from: start.tab, to, offset, width: start.width, direction, settling: false }
   }
   const onPanelTouchMove = (event: React.TouchEvent<HTMLElement>) => {
     const start = swipeStart.current
     if (!start) return
-    if (event.touches.length !== 1) { swipeStart.current = null; return }
-    const touch = event.touches[0]
-    const dx = Math.abs(touch.clientX - start.x), dy = Math.abs(touch.clientY - start.y)
-    if (dy >= 18 && dy > dx) swipeStart.current = null
-    // Do not preventDefault: vertical/native horizontal scrolling stays native.
+    if (event.touches.length !== 1) { cancelTouchSwipe(); return }
+    const touch = event.touches[0], dx = touch.clientX - start.x, dy = Math.abs(touch.clientY - start.y)
+    if (start.axis === "pending") {
+      if (dy >= 14 && dy > Math.abs(dx)) { swipeStart.current = null; return }
+      if (Math.abs(dx) < 12 || Math.abs(dx) < dy * 1.5) return
+      start.axis = "horizontal"
+    }
+    // Native scrolling stays native; reserved scroll areas never enter drag state.
+    if (!reduceMotion) showSwipe(frameFor(start, dx))
   }
   const onPanelTouchEnd = (event: React.TouchEvent<HTMLElement>) => {
     const start = swipeStart.current
     swipeStart.current = null
-    if (!start || event.touches.length || event.changedTouches.length !== 1 || start.tab !== activeTab || performance.now() - start.at > 900) return
-    const touch = event.changedTouches[0]
-    const dx = touch.clientX - start.x, dy = Math.abs(touch.clientY - start.y)
-    if (Math.abs(dx) < 64 || Math.abs(dx) < dy * 1.5 || document.querySelector('[role="dialog"][data-state="open"]')) return
-    const next = panelOrder[panelOrder.indexOf(start.tab) + (dx < 0 ? 1 : -1)]
-    if (!next) return // no wrap at ends
-    const old = document.querySelector('.finance-tab-panel[data-state="active"]')
-    const restoreFocus = !!old?.contains(document.activeElement)
-    setActiveTab(next)
-    if (restoreFocus) requestAnimationFrame(() => document.querySelector<HTMLElement>('.finance-tab-panel[data-state="active"]')?.focus({ preventScroll: true }))
+    const previous = swipeFrame.current
+    if (!start || event.touches.length || event.changedTouches.length !== 1 || start.tab !== activeTab || document.querySelector('[role="dialog"][data-state="open"]')) {
+      if (previous && !previous.settling) finishSwipe(previous, false)
+      return
+    }
+    const touch = event.changedTouches[0], dx = touch.clientX - start.x, dy = Math.abs(touch.clientY - start.y)
+    const frame = frameFor(start, dx)
+    const commit = start.axis === "horizontal" && Math.abs(dx) >= 64 && Math.abs(dx) >= dy * 1.5 && !!frame.to
+    if (!commit && !previous) return
+    finishSwipe(commit ? (previous ? { ...frame, offset: previous.offset } : frame) : previous!, commit)
   }
   useEffect(() => {
     setVisitedTabs(previous => previous.has(activeTab) ? previous : new Set([...previous, activeTab]))
   }, [activeTab])
+  useEffect(() => () => { if (swipeTimer.current !== null) clearTimeout(swipeTimer.current) }, [])
+  const panelVisible = (tab: string) => activeTab === tab || swipe?.to === tab
+  const panelMounted = (tab: string) => panelVisible(tab) || visitedTabs.has(tab)
+  const panelProps = (tab: string) => {
+    const preview = swipe?.to === tab && activeTab !== tab
+    const current = swipe?.from === tab
+    const translation = preview ? swipe!.offset + swipe!.direction * swipe!.width : current ? swipe!.offset : 0
+    return {
+      className: 'finance-tab-panel mt-0 focus-visible:outline-none',
+      hidden: !panelVisible(tab),
+      'aria-hidden': activeTab !== tab,
+      'data-swipe-role': preview ? 'preview' : current ? 'current' : undefined,
+      'data-swipe-entered': swipeEnteredTab === tab ? 'true' : undefined,
+      style: current || preview ? { transform: `translate3d(${translation}px,0,0)` } : undefined,
+      ref: (element: HTMLDivElement | null) => { if (element) element.inert = activeTab !== tab },
+    }
+  }
 
   // Theme
   const [isDarkMode, setIsDarkMode] = useState(() => {
@@ -364,8 +426,8 @@ export default function App() {
       </header>
 
       {/* Main Container */}
-      <main onTouchStart={onPanelTouchStart} onTouchMove={onPanelTouchMove} onTouchEnd={onPanelTouchEnd} onTouchCancel={() => { swipeStart.current = null }} className="flex-1 space-y-6 p-3.5 sm:p-5 md:p-8 max-w-7xl mx-auto w-full pb-28 md:pb-12">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+      <main onTouchStart={onPanelTouchStart} onTouchMove={onPanelTouchMove} onTouchEnd={onPanelTouchEnd} onTouchCancel={cancelTouchSwipe} className="flex-1 space-y-6 p-3.5 sm:p-5 md:p-8 max-w-7xl mx-auto w-full pb-28 md:pb-12">
+        <Tabs value={activeTab} onValueChange={navigateTab} className="space-y-6">
           {/* Desktop Navigation Tabs */}
           <div className="hidden md:flex items-center justify-between">
             <TabsList className="bg-muted/50 border border-border/60 p-1.5 rounded-2xl flex items-center gap-1 shadow-xs">
@@ -416,9 +478,10 @@ export default function App() {
             </TabsList>
           </div>
 
-          {/* Keep visited panels mounted, and animate only the visible panel. */}
-            {(activeTab === "overview" || visitedTabs.has("overview")) && (
-              <TabsContent key="overview" value="overview" className="finance-tab-panel mt-0 focus-visible:outline-none" hidden={activeTab !== "overview"} forceMount>
+          {/* Keep visited panels mounted. Only a swipe previews an adjacent panel. */}
+          <div className="finance-tab-stage" ref={stageRef} data-swipe={swipe ? (swipe.settling ? 'settling' : 'dragging') : undefined}>
+            {panelMounted("overview") && (
+              <TabsContent key="overview" value="overview" {...panelProps("overview")} forceMount>
                   <DashboardView
                     state={planState}
                     selectedMonth={selectedMonth}
@@ -430,7 +493,7 @@ export default function App() {
                     onOpenMemoModal={() => setMemoOpen(true)}
                     onOpenDepositGoalModal={(g) => setDepositGoal(g)}
                     onNavigateTab={(tab) => {
-                      setActiveTab(tab)
+                      navigateTab(tab)
                       requestAnimationFrame(() => {
                         const panel = document.querySelector<HTMLElement>('.finance-tab-panel[data-state="active"]')
                         panel?.focus({ preventScroll: true })
@@ -440,14 +503,14 @@ export default function App() {
               </TabsContent>
             )}
 
-            {(activeTab === "groceries" || visitedTabs.has("groceries")) && (
-              <TabsContent key="groceries" value="groceries" className="finance-tab-panel mt-0 focus-visible:outline-none" hidden={activeTab !== "groceries"} forceMount>
+            {panelMounted("groceries") && (
+              <TabsContent key="groceries" value="groceries" {...panelProps("groceries")} forceMount>
                   <GroceriesView state={planState} onUpdateState={handleStateUpdate} />
               </TabsContent>
             )}
 
-            {(activeTab === "wants" || visitedTabs.has("wants")) && (
-              <TabsContent key="wants" value="wants" className="finance-tab-panel mt-0 focus-visible:outline-none" hidden={activeTab !== "wants"} forceMount>
+            {panelMounted("wants") && (
+              <TabsContent key="wants" value="wants" {...panelProps("wants")} forceMount>
                   <WantsView
                     state={planState}
                     currentUser={currentUser}
@@ -456,18 +519,19 @@ export default function App() {
               </TabsContent>
             )}
 
-            {(activeTab === "unplanned" || visitedTabs.has("unplanned")) && (
-              <TabsContent key="unplanned" value="unplanned" className="finance-tab-panel mt-0 focus-visible:outline-none" hidden={activeTab !== "unplanned"} forceMount>
+            {panelMounted("unplanned") && (
+              <TabsContent key="unplanned" value="unplanned" {...panelProps("unplanned")} forceMount>
                   <UnplannedView state={planState} onUpdateState={handleStateUpdate} />
               </TabsContent>
             )}
 
-            {(activeTab === "stats" || visitedTabs.has("stats")) && (
-              <TabsContent key="stats" value="stats" className="finance-tab-panel mt-0 focus-visible:outline-none" hidden={activeTab !== "stats"} forceMount>
+            {panelMounted("stats") && (
+              <TabsContent key="stats" value="stats" {...panelProps("stats")} forceMount>
                   <StatsView state={planState} selectedMonth={selectedMonth} />
               </TabsContent>
             )}
 
+          </div>
         </Tabs>
       </main>
 
@@ -487,7 +551,7 @@ export default function App() {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => navigateTab(tab.id)}
                 className={cn(
                   "flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-all duration-150 active:scale-95 relative",
                   isActive

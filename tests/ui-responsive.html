@@ -115,10 +115,89 @@ async function swipes() {
     noRealCalls(w,'swipes');
   } finally { f.remove(); }
 }
+async function fingerFollow() {
+  const f=await openFrame(390),d=f.contentDocument,w=f.contentWindow;
+  try {
+    const main=d.querySelector('main'),stage=d.querySelector('.finance-tab-stage');
+    const nav=[...d.querySelectorAll('.finance-mobile-nav button')];
+    const active=()=>nav.findIndex(b=>b.hasAttribute('aria-current'));
+    const current=()=>stage.querySelector('[data-swipe-role="current"]');
+    const preview=()=>stage.querySelector('[data-swipe-role="preview"]');
+    const x=(el)=>new w.DOMMatrixReadOnly(w.getComputedStyle(el).transform).m41;
+    const near=(a,b)=>Math.abs(a-b)<2;
+    const emit=async(type,px,py=300)=>{
+      const touch=new w.Touch({identifier:1,target:main,clientX:px,clientY:py});
+      const touches=type==='touchend'||type==='touchcancel'?[]:[touch];
+      main.dispatchEvent(new w.TouchEvent(type,{bubbles:true,cancelable:true,touches,targetTouches:touches,changedTouches:[touch]}));
+      await pause(40);
+    };
+    const width=rect(stage).width, original=panelOf(d);
+    original.focus();
+    await emit('touchstart',280);
+    await emit('touchmove',235);
+    if (reduced) {
+      check('finger-follow: reduced motion does not stage/translate panels',!stage.dataset.swipe && !preview() && active()===0);
+    } else {
+      check('finger-follow: preview and active panel track 45px drag',stage.dataset.swipe==='dragging' && current()===original && near(x(current()),-45) && near(x(preview()),width-45));
+      check('finger-follow: preview is inert and excluded from accessibility/focus',preview().inert && preview().getAttribute('aria-hidden')==='true' && !preview().hidden && d.activeElement===original && w.getComputedStyle(preview()).pointerEvents==='none');
+      check('finger-follow: no animation lag while dragging',w.getComputedStyle(current()).transitionDuration==='0s' && w.getComputedStyle(current()).animationName==='none');
+      check('finger-follow: actual panel bounds are clipped to stage',w.getComputedStyle(stage).overflowX==='clip' && near(rect(current()).left,rect(stage).left-45) && near(rect(preview()).left,rect(stage).left+width-45));
+    }
+    await emit('touchmove',160);
+    if (!reduced) check('finger-follow: 120px movement follows actual finger',near(x(current()),-120) && near(x(preview()),width-120));
+    await emit('touchend',160);
+    if (!reduced) check('finger-follow: release settles toward adjacent panel horizontally',stage.dataset.swipe==='settling' && active()===0 && w.getComputedStyle(current()).transitionDuration==='0.18s' && current().style.transform.includes(`${-width}px`) && preview().style.transform.includes('translate3d(0px'));
+    await pause(250);
+    check('finger-follow: adjacent selected after settlement, no double fade',active()===1 && !stage.dataset.swipe && !preview() && panelOf(d)!==original && w.getComputedStyle(panelOf(d)).animationName==='none' && d.activeElement===panelOf(d));
+    const next=panelOf(d);
+    await emit('touchstart',280); await emit('touchmove',235); await emit('touchend',235);
+    if (!reduced) check('finger-follow: short release settles back to current panel',stage.dataset.swipe==='settling' && active()===1 && current().style.transform.includes('translate3d(0px'));
+    await pause(250);
+    check('finger-follow: cancelled short gesture retains same active panel',active()===1 && panelOf(d)===next && !stage.dataset.swipe && !preview());
+    await emit('touchstart',100);await emit('touchmove',210);
+    if (!reduced) check('finger-follow: rightward drag displays preceding panel',near(x(current()),110) && near(x(preview()),110-width));
+    await emit('touchcancel',210);await pause(250);
+    check('finger-follow: touchcancel returns without switching',active()===1 && panelOf(d)===next && !stage.dataset.swipe);
+    await emit('touchstart',100);await emit('touchmove',220);await emit('touchend',220);await pause(250);
+    check('finger-follow: reverse commits and preserves first panel',active()===0 && panelOf(d)===original && !stage.dataset.swipe);
+    await emit('touchstart',90);await emit('touchmove',260);
+    if (!reduced) check('finger-follow: edge overscroll rubber-band, no wrapped preview',x(current())>0 && x(current())<=42 && !preview());
+    await emit('touchend',260);await pause(250);
+    check('finger-follow: edge release returns without wrap',active()===0 && panelOf(d)===original);
+    clickButton(w,nav[1],false);await pause(250);
+    check('finger-follow: direct navigation retains its own fade',active()===1 && w.getComputedStyle(panelOf(d)).animationName===(reduced?'none':'finance-panel-enter'));
+    noRealCalls(w,'finger-follow');
+  } finally {f.remove()}
+}
+// Optional hosted screenshot mode: leave the requested real DOM phase on
+// screen. Each phase gets its own fresh synthetic browser profile.
+async function visualPhase(phase) {
+  document.body.style.margin='0';document.querySelector('#result').style.display='none';
+  const f=await openFrame(390),d=f.contentDocument,w=f.contentWindow;
+  const main=d.querySelector('main'),stage=d.querySelector('.finance-tab-stage');
+  const emit=async(type,px)=>{
+    const touch=new w.Touch({identifier:1,target:main,clientX:px,clientY:300});
+    const touches=type==='touchend'?[]:[touch];
+    main.dispatchEvent(new w.TouchEvent(type,{bubbles:true,cancelable:true,touches,targetTouches:touches,changedTouches:[touch]}));
+    await pause(65);
+  };
+  await pause(250);
+  if (phase!=='start') {
+    await emit('touchstart',280);
+    await emit('touchmove',235);
+    if (phase!=='drag45') await emit('touchmove',160);
+    if (phase==='completed') { await emit('touchend',160); await pause(300); }
+  }
+  check('visual phase '+phase, phase==='start' || phase==='completed' ? !stage.dataset.swipe : stage.dataset.swipe==='dragging');
+  result();
+}
 (async()=>{
   try {
+    const phase=new URL(location.href).searchParams.get("phase");
+    if (["start","drag45","drag120","completed"].includes(phase)) { await visualPhase(phase); return; }
     for(const width of [320,360,390,430,1180]) await dimensions(width);
     await swipes();
+    await fingerFollow();
   } catch(e) {check('fixture exception',false,String(e?.stack || e));}
   result();
 })();
