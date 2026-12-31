@@ -1,0 +1,65 @@
+name: Finanses unsigned Android candidate
+on:
+  push:
+    branches: ['ci/hosted-pipeline']
+    paths: ['.github/workflows/finanses-unsigned-android.yml']
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact 40-character commit SHA (select that commit's branch/tag)
+        type: string
+        required: true
+      version:
+        description: Exact stable version in package, Cargo and Tauri config
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: finanses-unsigned-android-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  unsigned:
+    name: Universal release APK, unsigned
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      EXPECTED_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
+      EXPECTED_VERSION: ${{ inputs.version || '2.0.0' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Android SDK
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'platform-tools'
+          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+      - name: Build and verify unsigned production candidate
+        run: bash ci/android/build-unsigned-candidate.sh "$RUNNER_TEMP/finanses-unsigned"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finanses-android-unsigned-${{ github.run_id }}
+          path: ${{ runner.temp }}/finanses-unsigned/out/
+          retention-days: 7
+          if-no-files-found: error
+
+

@@ -148,9 +148,9 @@
   }
 }
 
-/* Lightweight panel transitions; hidden visited panels preserve form state. */
+/* Lightweight panel transitions; hidden visited panels preserve form state. Radix injects an inline 0s duration on first mount; the scoped override ensures every navigation animates unless reduced motion is requested. */
 .finance-tab-panel[data-state="active"] {
-  animation: finance-panel-enter 180ms var(--ease-out) both;
+  animation: finance-panel-enter 180ms var(--ease-out) both !important;
 }
 @keyframes finance-panel-enter {
   from { opacity: 0; transform: translateY(4px); }
@@ -173,7 +173,7 @@
 }
 .finance-tab-trigger[data-state="active"]::after { opacity: 1; transform: scaleX(1); }
 @media (prefers-reduced-motion: reduce) {
-  .finance-tab-panel[data-state="active"] { animation: none; }
+  .finance-tab-panel[data-state="active"] { animation: none !important; }
   .finance-tab-trigger, .finance-tab-trigger::after { transition: none; }
   .finance-mobile-nav button, .finance-mobile-nav button svg { transition: none; }
 }

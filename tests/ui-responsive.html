@@ -55,10 +55,12 @@ async function dimensions(width) {
     clickButton(w,tabs[1],width>=768); await pause(250);
     let second=panelOf(d);
     check(`${width}: active panel changes; old panel hidden`, second!==before && before.hidden && !second.hidden);
-    const duration=w.getComputedStyle(second).animationDuration;
-    check(`${width}: ${reduced?'reduced':'normal'} panel transition`, reduced ? duration==='0s' : duration==='0.18s',duration);
+    const animation=w.getComputedStyle(second); const duration=animation.animationDuration;
+    check(`${width}: ${reduced?'reduced':'normal'} panel transition`, reduced ? duration==='0s' && animation.animationName==='none' : duration==='0.18s' && animation.animationName==='finance-panel-enter', duration+' '+animation.animationName);
     clickButton(w,tabs[0],width>=768); await pause(250);
     check(`${width}: previous panel retained; second panel hidden`, panelOf(d)===before && second.hidden && !before.hidden);
+    const revisit=w.getComputedStyle(before);
+    check(`${width}: return transition also honors motion preference`, reduced ? revisit.animationDuration==='0s' && revisit.animationName==='none' : revisit.animationDuration==='0.18s' && revisit.animationName==='finance-panel-enter', revisit.animationDuration+' '+revisit.animationName);
     check(`${width}: keyboard focus remains at navigation control`, d.activeElement===tabs[0]);
     noRealCalls(w,`${width}`);
   } finally { f.remove(); }

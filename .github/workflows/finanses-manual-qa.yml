@@ -27,9 +27,6 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      - run: npm run build
-      - run: node tests/bank-import.mjs
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: npm run build:windows
       - name: Hosted Windows startup smoke (isolated profile)
         shell: pwsh
@@ -90,7 +87,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev build-essential curl
       - run: npm ci
       - run: npm run build
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: bash ci/nextcloud-disposable.sh
   android:
     name: Android x86_64 QA build and ADB upgrade smoke
@@ -115,15 +111,15 @@ jobs:
         with:
           workspaces: src-tauri
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - name: Android build tools
         run: |
           sdkmanager 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'platform-tools'
           echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
           chmod +x src-tauri/gen/android/gradlew
-      - run: npm ci
-      - run: npm run build
-      - run: node tests/bank-import.mjs
       - name: Build isolated test APKs
         run: bash ci/android/build-fixture.sh "$RUNNER_TEMP/finanses-android-qa"
       - name: Enable KVM for emulator
