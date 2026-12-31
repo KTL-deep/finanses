@@ -1,0 +1,123 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Finanses synthetic responsive UI regression fixture</title>
+<div id="frames"></div>
+<pre id="result">pending</pre>
+<script>
+'use strict';
+const checks = [];
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+const check = (name, value, detail = '') => checks.push({name, pass: Boolean(value), detail});
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const result = () => document.querySelector('#result').textContent = JSON.stringify({reduced, checks});
+const rect = el => el.getBoundingClientRect();
+const visible = el => Boolean(el && rect(el).width > 0 && rect(el).height > 0);
+const containedX = (outer, inner) => rect(inner).left >= rect(outer).left - 1 && rect(inner).right <= rect(outer).right + 1;
+const panelOf = d => d.querySelector('.finance-tab-panel[data-state="active"]');
+async function openFrame(width) {
+  const f = document.createElement('iframe');
+  f.style.cssText = `width:${width}px;height:800px;border:0`;
+  f.src = '/app';
+  document.querySelector('#frames').appendChild(f);
+  for (let i=0; i<80 && !f.contentDocument.querySelector('header'); i++) await pause(100);
+  if (!f.contentDocument.querySelector('header')) throw new Error('Synthetic app failed to load at '+width);
+  await f.contentDocument.fonts.ready;
+  return f;
+}
+function clickButton(w, b, desktop) {
+  b.focus();
+  if (desktop) b.dispatchEvent(new w.MouseEvent('mousedown',{bubbles:true,button:0}));
+  b.click();
+}
+const allowedNative = new Set(['profile_status','read_plan','read_stats','sync_settings','check_update']);
+function noRealCalls(w, name) {
+  const calls = w.__FINANSES_QA_CALLS__;
+  check(`${name}: mocked native calls only`, Array.isArray(calls) && calls.includes('read_plan') && calls.every(c => allowedNative.has(c)), JSON.stringify([...new Set(calls || [])]));
+}
+async function dimensions(width) {
+  const f = await openFrame(width), d=f.contentDocument,w=f.contentWindow;
+  try {
+    const h=d.querySelector('header'), g=h.firstElementChild, children=[...g.children];
+    const buttons=[...h.querySelectorAll('button')], mobile=width<640;
+    check(`${width}: viewport width`, w.innerWidth === width, String(w.innerWidth));
+    check(`${width}: header layout`, w.getComputedStyle(g).display === (mobile ? 'grid' : 'flex'));
+    check(`${width}: no header/document horizontal overflow`, g.scrollWidth<=g.clientWidth+1 && d.documentElement.scrollWidth<=d.documentElement.clientWidth+1, `${g.scrollWidth}/${g.clientWidth}; ${d.documentElement.scrollWidth}/${d.documentElement.clientWidth}`);
+    check(`${width}: header controls contained`, children.length===3 && children.every(el=>visible(el)&&containedX(h,el)) && buttons.length===4 && buttons.every(b=>visible(b)&&containedX(h,b)));
+    check(`${width}: theme/profile touch targets`, buttons.slice(-2).every(b=>rect(b).width>=34 && rect(b).height>=34), JSON.stringify(buttons.slice(-2).map(b=>[rect(b).width,rect(b).height])));
+    check(`${width}: month row arrangement`, mobile ? rect(children[1]).top>=rect(children[0]).bottom-1 && rect(children[1]).top>=rect(children[2]).bottom-1 : Math.abs((rect(children[1]).top+rect(children[1]).bottom)/2-(rect(children[2]).top+rect(children[2]).bottom)/2)<3);
+    const nav=d.querySelector('.finance-mobile-nav');
+    check(`${width}: mobile navigation visibility`, width<768 ? visible(nav) && containedX(h,nav) && Math.abs(rect(nav).bottom-w.innerHeight)<=1 : !visible(nav));
+    const fonts=await d.fonts.load('400 14px Inter','Финансовая Архитектура 123 ₽');
+    check(`${width}: bundled Inter`, w.getComputedStyle(h).fontFamily.includes('Inter') && fonts.some(font=>font.status==='loaded'));
+    const tabs=width<768?[...nav.querySelectorAll('button')]:[...d.querySelectorAll('[role="tab"]')];
+    let before=panelOf(d);
+    check(`${width}: initial active panel and five tabs`, Boolean(before) && tabs.length===5);
+    clickButton(w,tabs[1],width>=768); await pause(250);
+    let second=panelOf(d);
+    check(`${width}: active panel changes; old panel hidden`, second!==before && before.hidden && !second.hidden);
+    const duration=w.getComputedStyle(second).animationDuration;
+    check(`${width}: ${reduced?'reduced':'normal'} panel transition`, reduced ? duration==='0s' : duration==='0.18s',duration);
+    clickButton(w,tabs[0],width>=768); await pause(250);
+    check(`${width}: previous panel retained; second panel hidden`, panelOf(d)===before && second.hidden && !before.hidden);
+    check(`${width}: keyboard focus remains at navigation control`, d.activeElement===tabs[0]);
+    noRealCalls(w,`${width}`);
+  } finally { f.remove(); }
+}
+async function swipes() {
+  const f=await openFrame(390),d=f.contentDocument,w=f.contentWindow;
+  try {
+    const main=d.querySelector('main'),nav=[...d.querySelectorAll('.finance-mobile-nav button')];
+    const active=()=>nav.findIndex(b=>b.hasAttribute('aria-current'));
+    const tap=async i=>{clickButton(w,nav[i],false);await pause(250)};
+    const swipe=async(target,x1,y1,x2,y2)=>{
+      const touch=(x,y)=>new w.Touch({identifier:1,target,clientX:x,clientY:y});
+      for(const [type,ts,changed] of [
+        ['touchstart',[touch(x1,y1)],[touch(x1,y1)]],
+        ['touchmove',[touch(x2,y2)],[touch(x2,y2)]],
+        ['touchend',[],[touch(x2,y2)]]
+      ]) target.dispatchEvent(new w.TouchEvent(type,{bubbles:true,cancelable:true,touches:ts,targetTouches:ts,changedTouches:changed}));
+      await pause(250);
+    };
+    const expectSwipe=async(name,target,x1,y1,x2,y2,expected)=>{
+      await swipe(target,x1,y1,x2,y2);check('swipe: '+name,active()===expected,`expected ${expected}, observed ${active()}`);
+    };
+    await tap(0);
+    const before=panelOf(d);before.focus();
+    await expectSwipe('left advances',main,280,300,100,310,1);
+    check('swipe: focus moves to new active panel',d.activeElement===panelOf(d));
+    await expectSwipe('right returns',main,90,300,270,300,0);
+    check('swipe: returning preserves panel element',panelOf(d)===before);
+    await expectSwipe('no wrap right',main,90,300,280,300,0);
+    await expectSwipe('small ignored',main,240,300,200,300,0);
+    await expectSwipe('vertical ignored',main,260,250,180,430,0);
+    await expectSwipe('diagonal ignored',main,260,250,150,360,0);
+    await expectSwipe('left OS edge ignored',main,10,250,200,250,0);
+    await expectSwipe('right OS edge ignored',main,384,250,180,250,0);
+    const make=tag=>{let e=d.createElement(tag);main.append(e);return e};
+    const table=make('table'),canvas=make('canvas'),input=make('input'),scroller=make('div');
+    scroller.style.cssText='width:80px;overflow-x:auto';
+    const child=d.createElement('span');child.style.cssText='display:block;width:500px';scroller.append(child);
+    for (const [name,target] of [['table',table],['canvas',canvas],['input',input],['scroller',child]]) await expectSwipe(name+' ignored',target,280,300,100,300,0);
+    input.focus();await expectSwipe('active editor ignored',main,280,300,100,300,0);input.blur();
+    [table,canvas,input,scroller].forEach(e=>e.remove());
+    await tap(4);
+    const real=panelOf(d).querySelector('.overflow-x-auto');
+    check('swipe: real stats scroll area exists and overflows',real && real.scrollWidth>real.clientWidth);
+    await expectSwipe('real nested stats scroller ignored',real.firstElementChild,90,300,270,300,4);
+    await expectSwipe('no wrap left',main,280,300,100,300,4);
+    await expectSwipe('stats to previous tab',main,90,300,270,300,3);
+    await tap(0);check('swipe: direct navigation retains focus',d.activeElement===nav[0]);
+    // Mouse events must not trigger the touch-only gesture handler.
+    for(const [type,x] of [['mousedown',280],['mousemove',100],['mouseup',100]]) main.dispatchEvent(new w.MouseEvent(type,{bubbles:true,clientX:x,clientY:300,button:0}));
+    await pause(250);check('swipe: mouse drag does not change tabs',active()===0);
+    noRealCalls(w,'swipes');
+  } finally { f.remove(); }
+}
+(async()=>{
+  try {
+    for(const width of [320,360,390,430,1180]) await dimensions(width);
+    await swipes();
+  } catch(e) {check('fixture exception',false,String(e?.stack || e));}
+  result();
+})();
+</script>
