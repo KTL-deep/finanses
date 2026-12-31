@@ -464,8 +464,8 @@ export function DataTable<TData>({
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-lg border bg-card scrollbar-none">
-          <Table className="w-full min-w-[520px] table-auto">
+        <div className="finance-data-table overflow-x-auto rounded-lg border bg-card scrollbar-none">
+          <Table className="finance-table w-full min-w-[520px] table-auto">
             <TableHeader>
               <TableRow>
                 {enableRowSelection ? (
@@ -559,8 +559,8 @@ export function DataTable<TData>({
           ) : null}
         </div>
 
-        <div className="overflow-x-auto rounded-lg border bg-card scrollbar-none">
-          <Table className="w-full min-w-[520px] table-auto">
+        <div className="finance-data-table overflow-x-auto rounded-lg border bg-card scrollbar-none">
+          <Table className="finance-table w-full min-w-[520px] table-auto">
             <TableHeader>
               <TableRow>
                 {enableRowSelection ? (
@@ -580,7 +580,7 @@ export function DataTable<TData>({
                           ),
                         }))
                       }}
-                      aria-label="Select all rows"
+                      aria-label="Выбрать все строки"
                     />
                   </TableHead>
                 ) : null}
@@ -673,7 +673,7 @@ export function DataTable<TData>({
                                 [rowId]: value,
                               }))
                             }}
-                            aria-label={`Select row ${rowId}`}
+                            aria-label={`Выбрать строку ${rowId}`}
                           />
                         </TableCell>
                       ) : null}
@@ -692,7 +692,7 @@ export function DataTable<TData>({
                               setDragOverRowId(null)
                             }}
                             className="h-7 w-7 cursor-grab text-muted-foreground active:cursor-grabbing"
-                            aria-label={`Reorder row ${rowId}`}
+                            aria-label={`Переместить строку ${rowId}`}
                           >
                             <GripVertical className="h-4 w-4" />
                           </Button>
@@ -702,6 +702,8 @@ export function DataTable<TData>({
                       {columns.map((column) => (
                         <TableCell
                           key={`${rowId}:${column.id}`}
+                          data-mobile-label={typeof column.header === "string" ? column.header : column.id}
+                          data-column-id={column.id}
                           className={column.className}
                         >
                           {formatCellValue(column.cell(row))}
@@ -716,7 +718,7 @@ export function DataTable<TData>({
                               size="icon"
                               className="h-8 w-8 p-0"
                             >
-                              <span className="sr-only">Open menu</span>
+                              <span className="sr-only">Действия со строкой</span>
                               <MoreHorizontal className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>

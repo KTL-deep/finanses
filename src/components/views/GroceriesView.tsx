@@ -161,6 +161,7 @@ export function GroceriesView({ state, onUpdateState }: GroceriesViewProps) {
               checked={isDone}
               onCheckedChange={() => handleToggleDone(row)}
               className="cursor-pointer"
+              aria-label={isDone ? "Куплено (зачеркнуто, списано)" : "Не куплено (в плане, не списано)"}
               title={isDone ? "Куплено (зачеркнуто, списано)" : "Не куплено (в плане, не списано)"}
             />
           </div>
@@ -182,7 +183,7 @@ export function GroceriesView({ state, onUpdateState }: GroceriesViewProps) {
             <span
               className={
                 isDone
-                  ? "line-through text-muted-foreground opacity-50"
+                  ? "line-through text-muted-foreground"
                   : "font-medium text-foreground"
               }
             >
@@ -224,7 +225,7 @@ export function GroceriesView({ state, onUpdateState }: GroceriesViewProps) {
           <span
             className={`font-mono font-semibold whitespace-nowrap ${
               isDone
-                ? "line-through text-muted-foreground opacity-50"
+                ? "line-through text-muted-foreground"
                 : "text-foreground"
             }`}
           >
@@ -313,7 +314,7 @@ export function GroceriesView({ state, onUpdateState }: GroceriesViewProps) {
       </div>
 
       {/* Quick Add Bar with Double-Bezel styling */}
-      <div className="p-1 sm:p-1.5 rounded-3xl bg-muted/30 border border-border/80 shadow-xs">
+      <div className="min-w-0">
         <div className="rounded-2xl bg-card p-5 border border-border/50 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-base font-bold tracking-tight flex items-center gap-2">

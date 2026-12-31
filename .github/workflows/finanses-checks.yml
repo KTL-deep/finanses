@@ -47,15 +47,30 @@ jobs:
         with:
           python-version: '3.12'
       - run: npm ci
-      - run: npm run build
+      - id: build
+        run: npm run build
       - run: google-chrome --version
-      - run: python3 tests/ui-responsive.py --dist dist --capture-dir ui-swipe-frames
+      - id: swipe
+        if: always() && steps.build.outcome == 'success'
+        run: python3 tests/ui-responsive.py --dist dist --capture-dir ui-swipe-frames
 
 
 
       - uses: actions/upload-artifact@v4
+        if: always() && steps.swipe.outcome == 'success'
         with:
           name: finanses-ui-swipe-frames
           path: ui-swipe-frames/*.png
+          retention-days: 7
+          if-no-files-found: error
+
+      - id: finance
+        if: always() && steps.build.outcome == 'success'
+        run: python3 tests/ui-finance.py --dist dist --capture-dir finance-ui-frames
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.finance.outcome == 'success'
+        with:
+          name: finanses-four-funds-frames
+          path: finance-ui-frames/
           retention-days: 7
           if-no-files-found: error

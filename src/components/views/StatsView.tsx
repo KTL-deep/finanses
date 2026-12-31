@@ -295,8 +295,8 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
       {/* 4 Key Summary Cards with Double-Bezel Architecture */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Income */}
-        <div className="p-1 rounded-3xl bg-muted/40 border border-border/40 shadow-soft">
-          <Card className="rounded-2xl border-border/50 bg-card/95 backdrop-blur-xs h-full">
+        <div className="min-w-0">
+          <Card className="rounded-xl border-border/80 bg-card/95 backdrop-blur-xs h-full">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
@@ -321,8 +321,8 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
         </div>
 
         {/* Free Pool */}
-        <div className="p-1 rounded-3xl bg-muted/40 border border-border/40 shadow-soft">
-          <Card className="rounded-2xl border-border/50 bg-card/95 backdrop-blur-xs h-full">
+        <div className="min-w-0">
+          <Card className="rounded-xl border-border/80 bg-card/95 backdrop-blur-xs h-full">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
@@ -345,8 +345,8 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
         </div>
 
         {/* Total Actual Spent */}
-        <div className="p-1 rounded-3xl bg-muted/40 border border-border/40 shadow-soft">
-          <Card className="rounded-2xl border-border/50 bg-card/95 backdrop-blur-xs h-full">
+        <div className="min-w-0">
+          <Card className="rounded-xl border-border/80 bg-card/95 backdrop-blur-xs h-full">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
@@ -369,8 +369,8 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
         </div>
 
         {/* Goals Deposited */}
-        <div className="p-1 rounded-3xl bg-muted/40 border border-border/40 shadow-soft">
-          <Card className="rounded-2xl border-border/50 bg-card/95 backdrop-blur-xs h-full">
+        <div className="min-w-0">
+          <Card className="rounded-xl border-border/80 bg-card/95 backdrop-blur-xs h-full">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
@@ -396,8 +396,8 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
       {/* Main Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Doughnut Chart: Expense Breakdown */}
-        <div className="p-1 sm:p-1.5 rounded-3xl bg-muted/40 border border-border/40 shadow-soft lg:col-span-1">
-          <Card className="rounded-2xl border-border/50 bg-card shadow-xs h-full flex flex-col justify-between">
+        <div className="min-w-0 lg:col-span-1">
+          <Card className="rounded-xl border-border/80 bg-card shadow-none h-full flex flex-col justify-between">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <PieChart className="size-4 text-primary" />
@@ -454,8 +454,8 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
         </div>
 
         {/* Plan vs Actual Bar Chart */}
-        <div className="p-1 sm:p-1.5 rounded-3xl bg-muted/40 border border-border/40 shadow-soft lg:col-span-2">
-          <Card className="rounded-2xl border-border/50 bg-card shadow-xs h-full">
+        <div className="min-w-0 lg:col-span-2">
+          <Card className="rounded-xl border-border/80 bg-card shadow-none h-full">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-bold flex items-center gap-2">
                 <BarChart3 className="size-4 text-primary" />
@@ -502,8 +502,8 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
       </div>
 
       {/* Detailed Category Table */}
-      <div className="p-1 sm:p-1.5 rounded-3xl bg-muted/40 border border-border/40 shadow-soft">
-        <Card className="rounded-2xl border-border/50 bg-card shadow-xs">
+      <div className="min-w-0">
+        <Card className="rounded-xl border-border/80 bg-card shadow-none">
           <CardHeader className="pb-3">
             <CardTitle className="text-base font-bold">Детализация расходов по типам</CardTitle>
             <CardDescription className="text-xs">
@@ -574,8 +574,8 @@ export function StatsView({ state, selectedMonth }: StatsViewProps) {
 
       {/* Multi-month Dynamics */}
       {history.length > 1 && (
-        <div className="p-1 sm:p-1.5 rounded-3xl bg-muted/40 border border-border/40 shadow-soft">
-          <Card className="rounded-2xl border-border/50 bg-card shadow-xs">
+        <div className="min-w-0">
+          <Card className="rounded-xl border-border/80 bg-card shadow-none">
             <CardHeader className="pb-2">
               <CardTitle className="text-base font-bold flex items-center gap-2">
                 <TrendingUp className="size-4 text-primary" />

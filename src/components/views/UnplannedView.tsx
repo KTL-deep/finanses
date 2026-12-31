@@ -135,6 +135,7 @@ export function UnplannedView({ state, onUpdateState }: UnplannedViewProps) {
               checked={isDone}
               onCheckedChange={() => handleToggleDone(row)}
               className="cursor-pointer"
+              aria-label={isDone ? "Списано (зачеркнуто, списано из резерва)" : "Не списано (в плане, не списано)"}
               title={isDone ? "Списано (зачеркнуто, списано из резерва)" : "Не списано (в плане, не списано)"}
             />
           </div>
@@ -154,7 +155,7 @@ export function UnplannedView({ state, onUpdateState }: UnplannedViewProps) {
           <span
             className={
               isDone
-                ? "line-through text-muted-foreground opacity-50"
+                ? "line-through text-muted-foreground"
                 : "font-medium text-foreground"
             }
           >
@@ -214,7 +215,7 @@ export function UnplannedView({ state, onUpdateState }: UnplannedViewProps) {
           <span
             className={`font-mono font-semibold whitespace-nowrap ${
               isDone
-                ? "line-through text-muted-foreground opacity-50"
+                ? "line-through text-muted-foreground"
                 : "text-foreground"
             }`}
           >
@@ -250,8 +251,8 @@ export function UnplannedView({ state, onUpdateState }: UnplannedViewProps) {
       {/* 3 Summary Cards with Double-Bezel Architecture */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Card 1: Allocated */}
-        <div className="p-1 rounded-3xl bg-muted/40 border border-border/40 shadow-soft">
-          <Card className="rounded-2xl border-border/50 bg-card/95 backdrop-blur-xs h-full">
+        <div className="min-w-0">
+          <Card className="rounded-xl border-border/80 bg-card/95 backdrop-blur-xs h-full">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
@@ -276,8 +277,8 @@ export function UnplannedView({ state, onUpdateState }: UnplannedViewProps) {
         </div>
 
         {/* Card 2: Actual Spent */}
-        <div className="p-1 rounded-3xl bg-muted/40 border border-border/40 shadow-soft">
-          <Card className="rounded-2xl border-border/50 bg-card/95 backdrop-blur-xs h-full">
+        <div className="min-w-0">
+          <Card className="rounded-xl border-border/80 bg-card/95 backdrop-blur-xs h-full">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
@@ -300,8 +301,8 @@ export function UnplannedView({ state, onUpdateState }: UnplannedViewProps) {
         </div>
 
         {/* Card 3: Remaining */}
-        <div className="p-1 rounded-3xl bg-muted/40 border border-border/40 shadow-soft">
-          <Card className="rounded-2xl border-border/50 bg-card/95 backdrop-blur-xs h-full">
+        <div className="min-w-0">
+          <Card className="rounded-xl border-border/80 bg-card/95 backdrop-blur-xs h-full">
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between">
                 <CardTitle className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
@@ -342,8 +343,8 @@ export function UnplannedView({ state, onUpdateState }: UnplannedViewProps) {
       </div>
 
       {/* Quick Add Form in Double-Bezel Framing */}
-      <div className="p-1 sm:p-1.5 rounded-3xl bg-muted/40 border border-border/40 shadow-soft">
-        <Card className="rounded-2xl border-border/50 bg-card shadow-xs">
+      <div className="min-w-0">
+        <Card className="rounded-xl border-border/80 bg-card shadow-none">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-bold flex items-center gap-2">
               <AlertOctagon className="size-4 text-amber-500" />
@@ -380,7 +381,7 @@ export function UnplannedView({ state, onUpdateState }: UnplannedViewProps) {
               />
               <Button type="submit" className="gap-2 shrink-0 h-10 px-5 rounded-xl font-semibold shadow-xs active:scale-95 transition-all">
                 <Plus className="size-4" />
-                Добавить
+                Списать расход
               </Button>
             </form>
           </CardContent>
@@ -388,8 +389,8 @@ export function UnplannedView({ state, onUpdateState }: UnplannedViewProps) {
       </div>
 
       {/* DataTable in Double-Bezel Framing */}
-      <div className="p-1 sm:p-1.5 rounded-3xl bg-muted/40 border border-border/40 shadow-soft">
-        <Card className="rounded-2xl border-border/50 bg-card shadow-xs">
+      <div className="min-w-0">
+        <Card className="rounded-xl border-border/80 bg-card shadow-none">
           <CardHeader className="pb-3">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>

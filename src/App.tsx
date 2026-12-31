@@ -62,7 +62,7 @@ export default function App() {
   // Financial plan state
   const [planState, setPlanState] = useState<MonthlyPlanState>(defaultState)
   const [syncStatus, setSyncStatus] = useState<"synced" | "saving" | "error">("synced")
-  const [cloudLabel,setCloudLabel]=useState("Локально")
+  const [cloudLabel,setCloudLabel]=useState("Не подключено")
   const [loadedMonth,setLoadedMonth]=useState("")
   const [loadError,setLoadError]=useState("")
   const deferredReload=useRef(false)
@@ -269,9 +269,9 @@ export default function App() {
   const performSync=useCallback(async()=>{
     if(!alive.current||syncRunning.current)return
     syncRunning.current=true;const epoch=sessionCounter.current
-    try{const settings=await syncSettings();if(!settings.config){setCloudLabel("Локально");return}if(!settings.config.automatic){setCloudLabel(settings.pending?`Ожидает: ${settings.pending}`:"Локально");return}
+    try{const settings=await syncSettings();if(!settings.config){setCloudLabel("Не подключено");return}if(!settings.config.automatic){setCloudLabel(settings.pending?`Ожидает: ${settings.pending}`:"Локально");return}
       setCloudLabel("Синхронизация…");const r=await runSync();if(!alive.current||epoch!==sessionCounter.current)return;setCloudLabel(r.conflicts?`Конфликты: ${r.conflicts}`:r.pending?`Ожидает: ${r.pending}`:"Синхронизировано");if(r.received>0){if(document.querySelector('[role="dialog"][data-state="open"]')||document.activeElement?.matches("input,textarea,[contenteditable=true]")){deferredReload.current=true;setCloudLabel("Новые данные · после редактирования")}else void loadMonthData(latestMonth.current)}
-    }catch{if(alive.current&&epoch===sessionCounter.current)setCloudLabel("Офлайн · изменения сохранены")}
+    }catch{if(alive.current&&epoch===sessionCounter.current)setCloudLabel("Офлайн")}
     finally{syncRunning.current=false}
   },[loadMonthData])
   useEffect(()=>{if(!currentUser)return; const timer=setTimeout(()=>void performSync(),700);const resume=()=>{if(document.visibilityState==="visible")void performSync()};window.addEventListener("online",resume);document.addEventListener("visibilitychange",resume);return()=>{clearTimeout(timer);window.removeEventListener("online",resume);document.removeEventListener("visibilitychange",resume);if(editTimer.current)clearTimeout(editTimer.current)}},[currentUser,performSync])
@@ -280,10 +280,10 @@ export default function App() {
   async function handleStateUpdate(newState: MonthlyPlanState) {
     const month=selectedMonth,revision=++saveCounter.current,epoch=sessionCounter.current;setPlanState(newState);setSyncStatus("saving")
     const res=await savePlan(month,newState);if(!alive.current||epoch!==sessionCounter.current)return
-    if(res.success){if(revision===saveCounter.current&&month===latestMonth.current){if(res.state)setPlanState(res.state);setSyncStatus("synced")}if(res.conflicts)setCloudLabel(`Конфликты: ${res.conflicts}`);else setCloudLabel("Сохранено локально");if(editTimer.current)clearTimeout(editTimer.current);editTimer.current=setTimeout(()=>void performSync(),900)}
-    else{setSyncStatus("error");setCloudLabel("Не удалось сохранить · повторите изменение")}
+    if(res.success){if(revision===saveCounter.current&&month===latestMonth.current){if(res.state)setPlanState(res.state);setSyncStatus("synced")}if(res.conflicts)setCloudLabel(`Конфликты: ${res.conflicts}`);if(editTimer.current)clearTimeout(editTimer.current);editTimer.current=setTimeout(()=>void performSync(),900)}
+    else if(revision===saveCounter.current&&month===latestMonth.current){setSyncStatus("error")}
   }
-  function locked(){sessionCounter.current++;alive.current=false;setCurrentUser(null);setPlanState(defaultState);setLoadedMonth("");setCloudLabel("Локально");setProfileOpen(false);setEditPlanOpen(false);setTbankImportOpen(false);setStatsOpen(false);setMemoOpen(false);setDepositGoal(null)}
+  function locked(){sessionCounter.current++;alive.current=false;setCurrentUser(null);setPlanState(defaultState);setLoadedMonth("");setCloudLabel("Не подключено");setProfileOpen(false);setEditPlanOpen(false);setTbankImportOpen(false);setStatsOpen(false);setMemoOpen(false);setDepositGoal(null)}
   function refresh(){void loadMonthData(latestMonth.current);void performSync()}
 
   // Handle Quick Goal Deposit
@@ -356,22 +356,7 @@ export default function App() {
               </span>
             </div>
 
-            {/* Sync status */}
-            <div className="hidden lg:flex items-center gap-1.5 text-xs text-muted-foreground ml-2 px-2 py-0.5 rounded-full bg-muted/50 border border-border/50">
-              <span
-                className={cn(
-                  "size-2 rounded-full",
-                  syncStatus === "synced"
-                    ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"
-                    : syncStatus === "saving"
-                      ? "bg-amber-500 animate-pulse"
-                      : "bg-destructive"
-                )}
-              />
-              <span className="text-[10.5px] font-medium">
-                {syncStatus === "synced" ? cloudLabel : syncStatus === "saving" ? "Сохранение..." : "Ошибка сохранения"}
-              </span>
-            </div>
+
           </div>
 
           {/* Center: Month Selector with Double-Bezel touch */}
@@ -459,54 +444,60 @@ export default function App() {
             )}
           </div>
         </div>
+      {/* Local save and cloud statuses are visible on every screen independently. */}
+      <div className="finance-status-bar" aria-label="Состояние данных">
+        <div data-testid="save-status" role="status" className={cn("finance-status-item",syncStatus==='error'&&"finance-negative")}><span className={cn("finance-status-dot",syncStatus==='synced'?'is-ok':syncStatus==='saving'?'is-saving':'is-error')}/>{syncStatus==='synced'?'Сохранено локально':syncStatus==='saving'?'Сохранение…':'Не сохранено'}</div>
+        <div data-testid="cloud-status" role="status" className="finance-status-item text-muted-foreground"><span>Облако:</span> <span>{cloudLabel}</span></div>
+      </div>
+      {syncStatus==='error' && <div data-testid="save-error" role="alert" className="finance-save-error"><div><strong>Изменения не сохранены локально</strong><p>Повторите сохранение перед сменой месяца или закрытием приложения.</p></div><Button type="button" variant="outline" size="sm" onClick={()=>void handleStateUpdate(planState)}>Повторить</Button></div>}
       </header>
 
       {/* Main Container */}
-      <main onTouchStart={onPanelTouchStart} onTouchMove={onPanelTouchMove} onTouchEnd={onPanelTouchEnd} onTouchCancel={cancelTouchSwipe} className="flex-1 space-y-6 p-3.5 sm:p-5 md:p-8 max-w-7xl mx-auto w-full pb-28 md:pb-12">
-        <Tabs value={activeTab} onValueChange={navigateTab} className="space-y-6">
+      <main onTouchStart={onPanelTouchStart} onTouchMove={onPanelTouchMove} onTouchEnd={onPanelTouchEnd} onTouchCancel={cancelTouchSwipe} className="finance-workspace flex-1 p-3.5 sm:p-5 md:p-6 max-w-screen-2xl mx-auto w-full pb-24 md:pb-12">
+        <Tabs value={activeTab} onValueChange={navigateTab} className="finance-tabs-layout" orientation="vertical">
           {/* Desktop Navigation Tabs */}
-          <div className="hidden md:flex items-center justify-between">
-            <TabsList className="bg-muted/50 border border-border/60 p-1.5 rounded-2xl flex items-center gap-1 shadow-xs">
+          <div className="finance-desktop-nav hidden md:block">
+            <TabsList className="finance-desktop-navlist" aria-label="Разделы бюджета">
               <TabsTrigger
                 value="overview"
-                className="finance-tab-trigger rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
+                className="finance-tab-trigger finance-side-tab"
               >
                 <LayoutDashboard className="size-4" />
                 Обзор
               </TabsTrigger>
               <TabsTrigger
                 value="groceries"
-                className="finance-tab-trigger rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
+                className="finance-tab-trigger finance-side-tab"
               >
                 <ShoppingCart className="size-4" />
-                Продукты ({calc.pG}%)
-                <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-mono rounded-md">
+                Продукты
+                <Badge variant="secondary" className="finance-nav-count px-1.5 py-0 text-xs tabular-nums rounded-md">
                   {(planState.groceries || []).length}
                 </Badge>
               </TabsTrigger>
               <TabsTrigger
                 value="wants"
-                className="finance-tab-trigger rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
+                className="finance-tab-trigger finance-side-tab"
               >
                 <Heart className="size-4" />
-                Хотелки ({calc.pW}%)
-                <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-mono rounded-md">
+                Хотелки
+                <Badge variant="secondary" className="finance-nav-count px-1.5 py-0 text-xs tabular-nums rounded-md">
                   {(planState.wants || []).length}
                 </Badge>
               </TabsTrigger>
               <TabsTrigger
                 value="unplanned"
-                className="finance-tab-trigger rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
+                className="finance-tab-trigger finance-side-tab"
               >
                 <AlertOctagon className="size-4" />
-                Внеплановые ({calc.pU}%)
-                <Badge variant="secondary" className="px-1.5 py-0 text-[10px] font-mono rounded-md">
+                Внеплановые
+                <Badge variant="secondary" className="finance-nav-count px-1.5 py-0 text-xs tabular-nums rounded-md">
                   {(planState.unplanned || []).length}
                 </Badge>
               </TabsTrigger>
               <TabsTrigger
                 value="stats"
-                className="finance-tab-trigger rounded-xl text-xs sm:text-sm px-3.5 py-1.5 data-[state=active]:bg-card data-[state=active]:shadow-soft font-medium flex items-center gap-2 transition-all"
+                className="finance-tab-trigger finance-side-tab"
               >
                 <BarChart3 className="size-4" />
                 Статистика

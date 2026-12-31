@@ -5,7 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-xl text-sm font-medium transition-all duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer active:scale-[0.96] active:opacity-90",
+  "finance-button inline-flex items-center justify-center whitespace-nowrap rounded-lg gap-1.5 text-sm font-medium transition-all duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 select-none cursor-pointer active:scale-[0.96] active:opacity-90",
   {
     variants: {
       variant: {
@@ -22,13 +22,13 @@ const buttonVariants = cva(
         glass: "glass-card text-foreground hover:bg-card/90 shadow-soft",
       },
       size: {
-        default: "h-9.5 px-4 py-2",
+        default: "h-10 px-4 py-2",
         sm: "h-8 rounded-lg px-3 text-xs",
         lg: "h-11 rounded-xl px-7 text-base",
         icon: "h-9 w-9 rounded-xl",
-        "icon-sm": "h-7.5 w-7.5 rounded-lg",
-        "icon-xs": "h-6.5 w-6.5 rounded-md",
-        "icon-lg": "h-10.5 w-10.5 rounded-xl",
+        "icon-sm": "h-8 w-8 rounded-lg",
+        "icon-xs": "h-7 w-7 rounded-md",
+        "icon-lg": "h-11 w-11 rounded-xl",
         pill: "h-9 px-5 rounded-full text-xs font-semibold",
       },
     },
@@ -52,6 +52,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <Comp
         className={cn(buttonVariants({ variant, size, className }))}
         ref={ref}
+        data-size={size ?? "default"}
         {...props}
       />
     )
