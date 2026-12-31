@@ -57,7 +57,7 @@ def launch():
 def version(v):
     assert f"versionName={v}" in adb("shell","dumpsys","package",PKG)
 def dashboard():
-    text("Панель управления",120)
+    text("Фонды месяца",120)
 def verify_profile():
     tap(find(lambda n:label(n)==NAME[0],what="synthetic profile avatar"))
     text(NAME)
