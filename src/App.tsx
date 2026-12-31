@@ -170,28 +170,26 @@ export default function App() {
   }
   useLayoutEffect(() => {
     if (pendingPanelFocus.current !== activeTab || swipe) return
-    // Chromium can defer clearing the old inert focus chain to a later frame.
-    // Retry *only* while focus is unowned or still inside a now-hidden panel;
-    // never take focus from a control the user selected during settlement.
-    let raf = 0, attempts = 0
+    // Chromium can blur a previously inert preview after an apparently
+    // successful focus(). Observe a bounded post-commit interval, not just
+    // one animation frame. A timer also runs when rAF is throttled.
+    let timer: ReturnType<typeof setTimeout> | null = null, attempts = 0
     const tryFocus = () => {
       if (pendingPanelFocus.current !== activeTab) return
       const panel = stageRef.current?.querySelector<HTMLElement>('.finance-tab-panel[data-state="active"]')
       const focused = document.activeElement
-      if (panel && focused === panel) { pendingPanelFocus.current = null; return }
-      if (focused && focused !== document.body && focused !== document.documentElement && !focused.closest('.finance-tab-panel[hidden]')) {
-        pendingPanelFocus.current = null; return
+      if (focused && focused !== panel && focused !== document.body && focused !== document.documentElement && !focused.closest('.finance-tab-panel[hidden]')) {
+        pendingPanelFocus.current = null; return // explicit control acquired focus
       }
-      if (panel && !panel.hidden && !panel.inert) {
+      if (panel && !panel.hidden && !panel.inert && focused !== panel) {
         panel.focus({ preventScroll: true })
-        if (document.activeElement === panel) { pendingPanelFocus.current = null; return }
       }
-      if (++attempts < 6) raf = requestAnimationFrame(tryFocus)
+      // Even if focus succeeded, recheck briefly in case Chromium defers blur.
+      if (++attempts < 9) timer = setTimeout(tryFocus, 16)
       else pendingPanelFocus.current = null
     }
-    // A synchronous attempt covers normal commits; retries cover delayed inert removal.
     tryFocus()
-    return () => cancelAnimationFrame(raf)
+    return () => { if (timer !== null) clearTimeout(timer) }
   }, [activeTab, swipe])
   useEffect(() => {
     setVisitedTabs(previous => previous.has(activeTab) ? previous : new Set([...previous, activeTab]))
@@ -509,7 +507,7 @@ export default function App() {
           </div>
 
           {/* Keep visited panels mounted. Only a swipe previews an adjacent panel. */}
-          <div className="finance-tab-stage" ref={stageRef} data-swipe={swipe ? (swipe.settling ? 'settling' : 'dragging') : undefined}>
+          <div className="finance-tab-stage" ref={stageRef} data-swipe={swipe ? (swipe.settling ? 'settling' : 'dragging') : undefined} data-swipe-restore-focus={swipe ? String(swipe.restoreFocus) : undefined}>
             {panelMounted("overview") && (
               <TabsContent key="overview" value="overview" {...panelProps("overview")} forceMount>
                   <DashboardView

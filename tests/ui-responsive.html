@@ -14,6 +14,17 @@ const rect = el => el.getBoundingClientRect();
 const visible = el => Boolean(el && rect(el).width > 0 && rect(el).height > 0);
 const containedX = (outer, inner) => rect(inner).left >= rect(outer).left - 1 && rect(inner).right <= rect(outer).right + 1;
 const panelOf = d => d.querySelector('.finance-tab-panel[data-state="active"]');
+const focusDetails = d => {
+  const p=panelOf(d),focused=d.activeElement,stage=d.querySelector('.finance-tab-stage');
+  return {focused:focused?.tagName,focusId:focused?.id,focusRole:focused?.getAttribute('role'),panel:p?.id,
+    tabIndex:p?.tabIndex,inert:p?.inert,hidden:p?.hidden,ariaHidden:p?.getAttribute('aria-hidden'),
+    swipe:stage?.dataset.swipe,restore:stage?.dataset.swipeRestoreFocus};
+};
+const trackFocus = d => {
+  const events=[];
+  for(const type of ['focusin','focusout']) d.addEventListener(type,e=>events.push({type,target:e.target.id||e.target.tagName,...focusDetails(d)}));
+  return events;
+};
 async function openFrame(width) {
   const f = document.createElement('iframe');
   f.style.cssText = `width:${width}px;height:800px;border:0`;
@@ -84,9 +95,12 @@ async function swipes() {
       await swipe(target,x1,y1,x2,y2);check('swipe: '+name,active()===expected,`expected ${expected}, observed ${active()}`);
     };
     await tap(0);
+    const focusEvents=trackFocus(d);
     const before=panelOf(d);before.focus();
+    const focusBefore=focusDetails(d);
     await expectSwipe('left advances',main,280,300,100,310,1);
-    check('swipe: focus moves to new active panel',d.activeElement===panelOf(d), `activeElement=${d.activeElement?.tagName} ${d.activeElement?.getAttribute('role')} / panel=${panelOf(d)?.id}`);
+    check('swipe: focus moves to new active panel',d.activeElement===panelOf(d), JSON.stringify({before:focusBefore,after:focusDetails(d),events:focusEvents}));
+    await pause(120);check('swipe: arriving panel focus remains stable after deferred blur interval',d.activeElement===panelOf(d),JSON.stringify({after:focusDetails(d),events:focusEvents}));
     await expectSwipe('right returns',main,90,300,270,300,0);
     check('swipe: returning preserves panel element',panelOf(d)===before);
     await expectSwipe('no wrap right',main,90,300,280,300,0);
@@ -132,12 +146,14 @@ async function fingerFollow() {
       await pause(40);
     };
     const width=rect(stage).width, original=panelOf(d);
-    original.focus();
+    const focusEvents=trackFocus(d); original.focus();
+    const focusBefore=focusDetails(d);
     await emit('touchstart',280);
     await emit('touchmove',235);
     if (reduced) {
       check('finger-follow: reduced motion does not stage/translate panels',!stage.dataset.swipe && !preview() && active()===0);
     } else {
+      check('finger-follow: capture focus intent at start',stage.dataset.swipeRestoreFocus==='true',JSON.stringify({before:focusBefore,during:focusDetails(d),events:focusEvents}));
       check('finger-follow: preview and active panel track 45px drag',stage.dataset.swipe==='dragging' && current()===original && near(x(current()),-45) && near(x(preview()),width-45));
       check('finger-follow: preview is inert and excluded from accessibility/focus',preview().inert && preview().getAttribute('aria-hidden')==='true' && !preview().hidden && d.activeElement===original && w.getComputedStyle(preview()).pointerEvents==='none');
       check('finger-follow: no animation lag while dragging',w.getComputedStyle(current()).transitionDuration==='0s' && w.getComputedStyle(current()).animationName==='none');
@@ -150,7 +166,8 @@ async function fingerFollow() {
     await pause(250);
     check('finger-follow: adjacent selected after settlement',active()===1 && !stage.dataset.swipe && !preview() && panelOf(d)!==original, `active=${active()}, stage=${stage.dataset.swipe}, preview=${Boolean(preview())}`);
     check('finger-follow: no double fade after settlement',w.getComputedStyle(panelOf(d)).animationName==='none',w.getComputedStyle(panelOf(d)).animationName);
-    check('finger-follow: focus moves to arriving visible/non-inert panel',d.activeElement===panelOf(d) && !panelOf(d).inert && !panelOf(d).hidden, `activeElement=${d.activeElement?.tagName} / panel=${panelOf(d)?.id}`);
+    check('finger-follow: focus moves to arriving visible/non-inert panel',d.activeElement===panelOf(d) && !panelOf(d).inert && !panelOf(d).hidden, JSON.stringify({before:focusBefore,after:focusDetails(d),events:focusEvents}));
+    await pause(120);check('finger-follow: arriving focus remains stable',d.activeElement===panelOf(d),JSON.stringify({after:focusDetails(d),events:focusEvents}));
     const next=panelOf(d);
     await emit('touchstart',280); await emit('touchmove',235); await emit('touchend',235);
     if (!reduced) check('finger-follow: short release settles back to current panel',stage.dataset.swipe==='settling' && active()===1 && current().style.transform.includes('translate3d(0px'));
