@@ -17,6 +17,7 @@
     --popover-foreground: 224 25% 12%;
 
     --primary: 356 59% 35%;
+    --primary-solid: 356 59% 35%;
     --primary-foreground: 210 40% 98%;
 
     --secondary: 220 14% 94%;
@@ -51,8 +52,9 @@
     --popover: 220 13% 22%;
     --popover-foreground: 220 15% 94%;
 
-    --primary: 354 58% 76%;
-    --primary-foreground: 356 41% 12%;
+    /* Same burgundy fill as light mode. Keep a lighter ink/ring for legibility on dark surfaces. */
+    --primary: 356 59% 72%;
+    --primary-foreground: 210 40% 98%;
 
     --secondary: 220 12% 24%;
     --secondary-foreground: 220 15% 94%;
@@ -68,7 +70,7 @@
 
     --border: 220 10% 32%;
     --input: 220 10% 36%;
-    --ring: 354 58% 76%;
+    --ring: 356 59% 72%;
   }
 }
 
@@ -289,4 +291,29 @@ button.finance-fund-card:focus-visible { outline:2px solid hsl(var(--ring)); out
  .finance-checkbox::before{content:"";position:absolute;inset:12px;border:1px solid hsl(var(--primary));border-radius:4px;pointer-events:none;}
  .finance-checkbox[data-state="checked"]::before{background:hsl(var(--primary));}
  .finance-checkbox>span{position:relative;z-index:1;}
+}
+
+/* Burgundy stays a brand color in both modes. Filled controls use the exact
+   light-mode burgundy with light text; ink and focus indicators remain
+   lighter so that controls are readable on dark cards. */
+.dark .bg-primary.text-primary-foreground {
+  background-color: hsl(var(--primary-solid));
+  box-shadow: inset 0 0 0 1px hsl(var(--ring) / .55);
+}
+.dark .bg-primary.text-primary-foreground:hover:not(:disabled) {
+  background-color: hsl(356 59% 39%);
+}
+.dark .finance-side-tab[data-state=active],
+.dark .finance-mobile-nav button[aria-current="page"] {
+  background-color: hsl(var(--primary-solid));
+  color: hsl(var(--primary-foreground));
+  box-shadow: inset 0 0 0 1px hsl(var(--ring) / .55);
+}
+.dark .finance-side-tab[data-state=active]::after {
+  background: hsl(var(--primary-foreground));
+}
+.dark .finance-checkbox[data-state="checked"],
+.dark .finance-checkbox[data-state="checked"]::before {
+  background-color: hsl(var(--primary-solid));
+  color: hsl(var(--primary-foreground));
 }
