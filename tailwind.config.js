@@ -62,8 +62,8 @@ export default {
         }
       },
       fontFamily: {
-        sans: ["'Plus Jakarta Sans'", "system-ui", "-apple-system", "sans-serif"],
-        mono: ["'JetBrains Mono'", "monospace"],
+        sans: ["Inter", "sans-serif"],
+        mono: ["Inter", "sans-serif"], serif: ["Inter", "sans-serif"],
       },
       transitionTimingFunction: {
         "out-expo": "cubic-bezier(0.16, 1, 0.3, 1)",
