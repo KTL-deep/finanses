@@ -1,0 +1,23 @@
+name: Publish verified Finanses 2.0.0
+on:
+  push:
+    branches: ['release/2.0.0-assets']
+    paths: ['release-plan.json']
+permissions: {}
+concurrency:
+  group: finanses-release-v200
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 publish-verified.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: fab5d14960ce8209512031cf943d1c9d52b7dc9d
