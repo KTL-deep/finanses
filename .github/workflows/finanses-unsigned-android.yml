@@ -1,7 +1,7 @@
 name: Finanses unsigned Android candidate
 on:
   push:
-    branches: ['candidate/2.0.1']
+    branches: ['candidate/2.0.1', 'candidate/four-funds']
     paths: ['.github/workflows/finanses-unsigned-android.yml']
   workflow_dispatch:
     inputs:

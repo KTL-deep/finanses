@@ -2,7 +2,7 @@ name: Finanses manual QA builds
 on:
   workflow_dispatch:
   push:
-    branches: ['ci/hosted-pipeline', 'candidate/2.0.1']
+    branches: ['ci/hosted-pipeline', 'candidate/2.0.1', 'candidate/four-funds']
     paths: ['.github/workflows/finanses-manual-qa.yml']
 permissions:
   contents: read
